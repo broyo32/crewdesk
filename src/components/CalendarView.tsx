@@ -17,7 +17,7 @@ export function CalendarView({ groups, events, fixedGroupId, title, back, backLa
   const t = today();
   const selected = params.get('dia') || t;
   const [month, setMonth] = useState(selected.slice(0, 7) + '-01');
-  const [view, setView] = useState<'month' | 'agenda'>('month');
+  const [view, setView] = useState<'month' | 'agenda'>(params.get('vista') === 'proximos' ? 'agenda' : 'month');
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Occurrence | null>(null);
   const [editing, setEditing] = useState<{ event: CalEvent; start: string; scope: Scope } | null>(null);
