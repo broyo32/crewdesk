@@ -1,8 +1,7 @@
 rules_version = '2';
 
-// Base de la fase 0: todo cerrado salvo el propio perfil.
-// Las reglas por CrewDeck (groups/...) se añaden en la fase 1 siguiendo
-// la tabla de "Reglas de seguridad" de docs/documento-tecnico.md.
+// CrewDesk security rules. A CrewDesk is a document in /groups; only its
+// members can read or change anything inside it. Admins manage membership.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -10,12 +9,91 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+    function me() {
+      return request.auth.uid;
     }
 
-    match /{document=**} {
-      allow read, write: if false;
+    function groupData(gid) {
+      return get(/databases/$(database)/documents/groups/$(gid)).data;
+    }
+
+    function isMember(gid) {
+      return signedIn() && me() in groupData(gid).memberIds;
+    }
+
+    function isAdmin(gid) {
+      return signedIn() && me() in groupData(gid).adminIds;
+    }
+
+    function withinLimit(data) {
+      return !(data.type in ['pareja', 'pareja_casa']) || data.memberIds.size() <= 2;
+    }
+
+    // ---------- Users ----------
+    match /users/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+
+      match /tokens/{tokenId} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+    }
+
+    // ---------- Invites: code -> group ----------
+    match /invites/{code} {
+      // Anyone signed in with the code can see which group it opens.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && me() in getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.adminIds;
+      allow delete: if signedIn() && isAdmin(resource.data.groupId);
+    }
+
+    // ---------- Groups ----------
+    match /groups/{gid} {
+      allow read: if signedIn() && me() in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == me()
+        && request.resource.data.memberIds == [me()]
+        && request.resource.data.adminIds == [me()]
+        && request.resource.data.type in ['pareja', 'pareja_casa', 'piso', 'arriesgo', 'familia'];
+
+      allow update: if signedIn() && (
+        // Admins manage everything except who created it and its type.
+        (me() in resource.data.adminIds
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.type == resource.data.type
+          && withinLimit(request.resource.data))
+        // A member may change only their own display name…
+        || (me() in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames'])
+          && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([me()]))
+        // …or leave.
+        || (me() in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds', 'memberNames'])
+          && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().difference([me()].toSet())
+          && !(me() in request.resource.data.adminIds)
+          && request.resource.data.adminIds.toSet().difference(resource.data.adminIds.toSet()).hasOnly(request.resource.data.memberIds.toSet()))
+      );
+
+      allow delete: if signedIn() && resource.data.createdBy == me();
+
+      match /joinRequests/{uid} {
+        allow create: if signedIn() && me() == uid
+          && !(me() in groupData(gid).memberIds)
+          && request.resource.data.keys().hasOnly(['name', 'createdAt']);
+        allow get: if signedIn() && (me() == uid || isAdmin(gid));
+        allow list: if isAdmin(gid);
+        allow delete: if signedIn() && (me() == uid || isAdmin(gid));
+      }
+
+      // Events, shopping lists, children and everything below them.
+      match /{collection}/{docId} {
+        allow read, write: if collection != 'joinRequests' && isMember(gid);
+      }
+      match /{collection}/{docId}/{rest=**} {
+        allow read, write: if collection != 'joinRequests' && isMember(gid);
+      }
     }
   }
 }
