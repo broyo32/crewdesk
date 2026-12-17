@@ -8,19 +8,17 @@ import {
   limit,
   orderBy,
   query,
-  serverTimestamp,
   Timestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth, useLive, useLiveDoc, useNow } from '../lib/hooks';
-import { useLastLog, useMeds, pregnancyWeek, age, stageOf, trackedOf, TRACK_ALL, TRACK_NONE } from '../lib/kids';
-import { expand, useEventsOf } from '../lib/events';
-import { addDays, clock, elapsedShort, relativeDay, shortDay, timeOf, today, wallToDate, dateToWall } from '../lib/time';
+import { useLastLog, pregnancyWeek, age, stageOf, trackedOf, TRACK_ALL, TRACK_NONE } from '../lib/kids';
+import { addDays, clock, elapsedShort, relativeDay, shortDay, today, wallToDate, dateToWall } from '../lib/time';
 import { DetailHeader, Icon, Ring, Sheet, useToast } from '../components/ui';
-import { EventForm } from '../components/EventForm';
-import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Medication, Tracked } from '../lib/types';
+import { GrowthList, GrowthSheet, MedSheet, MedsDue, UpcomingFor } from '../components/Health';
+import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Tracked } from '../lib/types';
 
 export function ChildPage() {
   const group = useOutletContext<Group>();
@@ -72,7 +70,7 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
           <div><b style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{Math.round(pct)}%</b><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>completado</span></div>
         </Ring>
       </div>
-      <UpcomingFor group={group} child={child} emoji="🩺" label="Próximas citas" />
+      <UpcomingFor group={group} link={{ childId: child.id }} emoji="🩺" label="Próximas citas" />
 
       <section className="stack">
         <h2>Cosas para el bebé {list.length > 0 && `· faltan ${left}`}</h2>
@@ -191,10 +189,10 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
       )}
 
       {(stageOf(child) === 'kid' || count === 0) && (
-        <UpcomingFor group={group} child={child} emoji="📌" label="Hoy y mañana" days={1} empty="Nada para hoy ni mañana." />
+        <UpcomingFor group={group} link={{ childId: child.id }} emoji="📌" label="Hoy y mañana" days={1} empty="Nada para hoy ni mañana." />
       )}
 
-      <MedsDue group={group} child={child} />
+      <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} />
 
       {count > 0 && (
       <section className="stack">
@@ -267,50 +265,6 @@ function LogSheet({ type, onClose, onSave }: { type: LogType; onClose: () => voi
 
 // ---------- Health ----------
 
-function MedsDue({ group, child }: { group: Group; child: Child & { id: string } }) {
-  const { data: meds } = useMeds(group.id, child.id);
-  const now = useNow();
-  if (!meds.length) return null;
-  return (
-    <section className="stack">
-      <h2>Medicación</h2>
-      <div className="list">{meds.map((m) => <MedRow key={m.id} group={group} child={child} med={m} now={now} />)}</div>
-    </section>
-  );
-}
-
-function MedRow({ group, child, med, now }: { group: Group; child: Child & { id: string }; med: Medication & { id: string }; now: Date }) {
-  const { user } = useAuth();
-  const toast = useToast();
-  const next = med.nextDoseAt?.toDate();
-  const late = next && next.getTime() < now.getTime();
-  async function given() {
-    const at = new Date();
-    const nextAt = new Date(at.getTime() + med.everyHours * 3600000);
-    const ended = med.until && dateToWall(nextAt).slice(0, 10) > med.until;
-    await updateDoc(doc(db, 'groups', group.id, 'children', child.id, 'meds', med.id), {
-      lastGivenAt: Timestamp.fromDate(at),
-      lastGivenBy: user!.uid,
-      nextDoseAt: ended ? null : Timestamp.fromDate(nextAt),
-      active: !ended,
-    });
-    toast({ text: `${med.name}: dosis apuntada` });
-  }
-  return (
-    <div className="item">
-      <span className="emoji-badge">💊</span>
-      <span className="grow">
-        <b>{med.name}</b>{med.dose ? ` · ${med.dose}` : ''}
-        <span className="faint" style={{ display: 'block' }}>
-          Cada {med.everyHours} h{med.lastGivenAt ? ` · última ${clock(med.lastGivenAt.toDate())} (${group.memberNames?.[med.lastGivenBy ?? ''] ?? ''})` : ''}
-        </span>
-        {next && <span className="small" style={{ color: late ? 'var(--danger)' : 'var(--sage)', fontWeight: 600 }}>{late ? 'Toca ya' : `Próxima: ${relativeDay(dateToWall(next).slice(0, 10), now)} ${clock(next)}`}</span>}
-      </span>
-      <button type="button" className="btn small" onClick={given}>Dada</button>
-    </div>
-  );
-}
-
 function Health({ group, child }: { group: Group; child: Child & { id: string } }) {
   const [addMed, setAddMed] = useState(false);
   const [addGrowth, setAddGrowth] = useState(false);
@@ -320,143 +274,22 @@ function Health({ group, child }: { group: Group; child: Child & { id: string } 
 
   return (
     <>
-      <UpcomingFor group={group} child={child} emoji={pregnancy ? '🩺' : '💉'} label={pregnancy ? 'Citas y ecografías' : 'Citas, revisiones y vacunas'} />
+      <UpcomingFor group={group} link={{ childId: child.id }} emoji={pregnancy ? '🩺' : '💉'} label={pregnancy ? 'Citas y ecografías' : 'Citas, revisiones y vacunas'} />
       {!pregnancy && (
         <>
-          <MedsDue group={group} child={child} />
+          <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} />
           <button type="button" className="btn secondary" onClick={() => setAddMed(true)}><Icon name="plus" size={18} /> Añadir medicación</button>
           <section className="stack">
             <div className="row between">
               <h2>Peso y altura</h2>
               <button type="button" className="btn small secondary" onClick={() => setAddGrowth(true)}>Añadir</button>
             </div>
-            {growth.length === 0 ? <p className="empty tile">Sin medidas todavía</p> : <GrowthList list={growth} group={group} child={child} />}
+            {growth.length === 0 ? <p className="empty tile">Sin medidas todavía</p> : <GrowthList list={growth} base={`groups/${group.id}/children/${child.id}`} />}
           </section>
         </>
       )}
-      {addMed && <MedSheet group={group} child={child} onClose={() => setAddMed(false)} />}
-      {addGrowth && <GrowthSheet group={group} child={child} onClose={() => setAddGrowth(false)} />}
-    </>
-  );
-}
-
-function UpcomingFor({ group, child, emoji, label, days = 365, empty = 'Nada programado. Las citas aparecen también en el calendario.' }: { group: Group; child: Child & { id: string }; emoji: string; label: string; days?: number; empty?: string }) {
-  const { user } = useAuth();
-  const { events } = useEventsOf([group.id]);
-  const [adding, setAdding] = useState(false);
-  const t = today();
-  const list = expand(events.filter((e) => e.childId === child.id), t, addDays(t, days)).slice(0, 6);
-  return (
-    <section className="stack">
-      <div className="row between">
-        <h2>{label}</h2>
-        <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>Añadir</button>
-      </div>
-      {list.length === 0 ? (
-        <p className="empty tile">{empty}</p>
-      ) : (
-        <div className="list">
-          {list.map((o) => (
-            <div key={o.event.id + o.start} className="item">
-              <span className="emoji-badge">{o.event.emoji || emoji}</span>
-              <span className="grow"><b>{o.event.title}</b><span className="faint" style={{ display: 'block' }}>{relativeDay(o.day)}{o.event.allDay ? '' : ` · ${timeOf(o.start)}`}{o.event.location ? ` · ${o.event.location}` : ''}</span></span>
-            </div>
-          ))}
-        </div>
-      )}
-      {adding && <EventForm groups={[group]} uid={user!.uid} groupId={group.id} day={t} childId={child.id} onClose={() => setAdding(false)} />}
-    </section>
-  );
-}
-
-function MedSheet({ group, child, onClose }: { group: Group; child: Child & { id: string }; onClose: () => void }) {
-  const [name, setName] = useState('');
-  const [dose, setDose] = useState('');
-  const [every, setEvery] = useState(8);
-  const [first, setFirst] = useState(dateToWall(new Date(Date.now() + 15 * 60000)));
-  const [days, setDays] = useState('');
-  async function save() {
-    if (!name.trim()) return;
-    const start = wallToDate(first);
-    let next = start;
-    while (next.getTime() < Date.now()) next = new Date(next.getTime() + every * 3600000);
-    await addDoc(collection(db, 'groups', group.id, 'children', child.id, 'meds'), {
-      name: name.trim(),
-      dose: dose.trim(),
-      everyHours: every,
-      startAt: Timestamp.fromDate(start),
-      until: days ? addDays(first.slice(0, 10), Number(days) - 1) : null,
-      active: true,
-      lastGivenAt: null,
-      lastGivenBy: null,
-      nextDoseAt: Timestamp.fromDate(next),
-      createdAt: serverTimestamp(),
-    });
-    onClose();
-  }
-  return (
-    <Sheet title="Medicación" onClose={onClose}>
-      <label className="field">Medicamento<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Vitamina D" autoFocus /></label>
-      <label className="field">Dosis (opcional)<input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="Ej. 2 gotas" /></label>
-      <label className="field">Cada cuántas horas
-        <select className="input" value={every} onChange={(e) => setEvery(Number(e.target.value))}>
-          {[4, 6, 8, 12, 24, 48].map((h) => <option key={h} value={h}>Cada {h} h</option>)}
-        </select>
-      </label>
-      <label className="field">Primera dosis<input type="datetime-local" className="input" value={first} onChange={(e) => setFirst(e.target.value)} /></label>
-      <label className="field">Durante cuántos días (vacío = sin fin)<input type="number" inputMode="numeric" className="input" value={days} onChange={(e) => setDays(e.target.value)} min={1} /></label>
-      <p className="faint">Os llegará un aviso a los dos cuando toque. Al pulsar «Dada», la siguiente se cuenta desde ese momento.</p>
-      <button type="button" className="btn block" onClick={save} disabled={!name.trim()}>Guardar</button>
-    </Sheet>
-  );
-}
-
-function GrowthSheet({ group, child, onClose }: { group: Group; child: Child & { id: string }; onClose: () => void }) {
-  const [date, setDate] = useState(today());
-  const [kg, setKg] = useState('');
-  const [cm, setCm] = useState('');
-  async function save() {
-    await addDoc(collection(db, 'groups', group.id, 'children', child.id, 'growth'), {
-      date,
-      weightKg: kg ? Number(kg.replace(',', '.')) : null,
-      heightCm: cm ? Number(cm.replace(',', '.')) : null,
-    });
-    onClose();
-  }
-  return (
-    <Sheet title="Nueva medida" onClose={onClose}>
-      <label className="field">Fecha<input type="date" className="input" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
-      <div className="row">
-        <label className="field grow">Peso (kg)<input inputMode="decimal" className="input" value={kg} onChange={(e) => setKg(e.target.value)} placeholder="6,4" /></label>
-        <label className="field grow">Altura (cm)<input inputMode="decimal" className="input" value={cm} onChange={(e) => setCm(e.target.value)} placeholder="63" /></label>
-      </div>
-      <button type="button" className="btn block" disabled={!kg && !cm} onClick={save}>Guardar</button>
-    </Sheet>
-  );
-}
-
-function GrowthList({ list, group, child }: { list: Growth[]; group: Group; child: Child & { id: string } }) {
-  const weights = [...list].reverse().filter((g) => g.weightKg);
-  const max = Math.max(...weights.map((g) => g.weightKg!), 1);
-  const min = Math.min(...weights.map((g) => g.weightKg!), 0);
-  const pts = weights.map((g, i) => `${weights.length === 1 ? 50 : (i / (weights.length - 1)) * 100},${40 - ((g.weightKg! - min) / (max - min || 1)) * 36 - 2}`).join(' ');
-  return (
-    <>
-      {weights.length > 1 && (
-        <div className="tile">
-          <svg viewBox="0 0 100 40" preserveAspectRatio="none" style={{ width: '100%', height: 80 }} role="img" aria-label="Evolución del peso">
-            <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-          </svg>
-        </div>
-      )}
-      <div className="list">
-        {list.map((g) => (
-          <div key={g.id} className="item">
-            <span className="grow"><b>{g.weightKg ? `${String(g.weightKg).replace('.', ',')} kg` : ''}{g.weightKg && g.heightCm ? ' · ' : ''}{g.heightCm ? `${String(g.heightCm).replace('.', ',')} cm` : ''}</b><span className="faint" style={{ display: 'block' }}>{shortDay(g.date)}</span></span>
-            <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)' }} aria-label="Eliminar medida" onClick={() => deleteDoc(doc(db, 'groups', group.id, 'children', child.id, 'growth', g.id))}><Icon name="trash" size={18} /></button>
-          </div>
-        ))}
-      </div>
+      {addMed && <MedSheet base={`groups/${group.id}/children/${child.id}`} onClose={() => setAddMed(false)} />}
+      {addGrowth && <GrowthSheet base={`groups/${group.id}/children/${child.id}`} onClose={() => setAddGrowth(false)} />}
     </>
   );
 }

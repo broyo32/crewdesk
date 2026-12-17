@@ -19,10 +19,13 @@ export function useLastLog(gid: string, cid: string, type: LogType) {
   return data[0] ?? null;
 }
 
-export function useMeds(gid: string, cid: string) {
-  const q = useMemo(() => query(collection(db, 'groups', gid, 'children', cid, 'meds'), where('active', '==', true)), [gid, cid]);
+/** Active medication of a child or pet, given its Firestore path. */
+export function useMedsAt(base: string) {
+  const q = useMemo(() => query(collection(db, base, 'meds'), where('active', '==', true)), [base]);
   return useLive<Medication>(q, [q]);
 }
+
+export const useMeds = (gid: string, cid: string) => useMedsAt(`groups/${gid}/children/${cid}`);
 
 /** Pregnancy week from the due date (40 weeks): { week, day, daysLeft }. */
 export function pregnancyWeek(dueDate: string, now = new Date()): { week: number; day: number; daysLeft: number } {

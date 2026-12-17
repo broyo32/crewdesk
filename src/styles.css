@@ -334,3 +334,10 @@ textarea.input { min-height: 84px; resize: vertical; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .attention:not(:has(.item)) { display: none; }
+
+/* Row of big emoji to pick from (pets). */
+.emoji-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.emoji-row button { width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--tile); font-size: 22px; cursor: pointer; }
+.emoji-row button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--accent-soft); }
+/* Secondary buttons inside grey lists need their own surface to read as buttons. */
+.list:not(.white) .btn.secondary { background: var(--surface); }

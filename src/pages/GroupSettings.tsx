@@ -5,7 +5,7 @@ import { db } from '../lib/firebase';
 import { useAuth, useLive } from '../lib/hooks';
 import { approve, inviteLink, leave, regenerateInvite, reject } from '../lib/groups';
 import { EmojiPicker, Icon, PageHeader, useToast } from '../components/ui';
-import { MAX_MEMBERS, MODULE_LABEL, modulesFor, TYPE_LABEL, type Group, type ModuleId } from '../lib/types';
+import { availableModules, MAX_MEMBERS, MODULE_LABEL, TYPE_LABEL, type Group, type ModuleId } from '../lib/types';
 
 export function GroupSettings() {
   const group = useOutletContext<Group>();
@@ -135,7 +135,7 @@ export function GroupSettings() {
           </div>
           <p className="faint">Tipo: {TYPE_LABEL[group.type]}</p>
           <div className="list">
-            {modulesFor(group.type).map((m) => (
+            {availableModules(group.type).map((m) => (
               <label key={m} className="item" style={{ cursor: 'pointer' }}>
                 <span className="grow item-title">{MODULE_LABEL[m]}</span>
                 <input type="checkbox" className="switch" checked={group.modules.includes(m)} onChange={(e) => toggleModule(m, e.target.checked)} />

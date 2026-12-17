@@ -7,8 +7,11 @@ import { expand, useEventsOf, type Occurrence } from '../lib/events';
 import { addDays, clock, dateToWall, elapsed, relativeDay, shortDay, timeOf, today } from '../lib/time';
 import { BottomNav, Icon, Ring } from '../components/ui';
 import { enablePush, isIOS, pushState, saveToken, type PushState } from '../lib/push';
-import { useChildren, useLastLog, useMeds, pregnancyWeek, trackedOf } from '../lib/kids';
-import { TYPE_LABEL, type Child, type Group } from '../lib/types';
+import { useChildren, useLastLog, useMeds, useMedsAt, pregnancyWeek, trackedOf } from '../lib/kids';
+import { useCares, usePets } from '../lib/pets';
+import { CareAttention } from '../components/Cares';
+import { RemindersSection } from '../components/Reminders';
+import { TYPE_LABEL, type Child, type Group, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
   { to: '/', label: 'Inicio', icon: 'home', end: true },
@@ -87,6 +90,8 @@ export function Home() {
             </div>
 
             <Attention uid={uid} groups={groups} />
+
+            <RemindersSection uid={uid} groups={groups} />
 
             <section className="stack">
               <div className="row between">
@@ -235,6 +240,7 @@ function Attention({ uid, groups }: { uid: string; groups: Group[] }) {
         <PushRow uid={uid} />
         {groups.filter((g) => g.adminIds.includes(uid)).map((g) => <JoinRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('kids')).map((g) => <MedRows key={g.id} gid={g.id} />)}
+        {groups.filter((g) => g.modules.includes('pets')).map((g) => <PetRows key={g.id} group={g} />)}
       </div>
     </section>
   );
@@ -254,6 +260,40 @@ function JoinRows({ group }: { group: Group }) {
           <Link to={`/g/${group.id}/ajustes`} className="btn dark small">Revisar</Link>
         </div>
       ))}
+    </>
+  );
+}
+
+function PetRows({ group }: { group: Group }) {
+  const { data: pets } = usePets(group.id);
+  const { data: cares } = useCares(group.id);
+  return (
+    <>
+      <CareAttention group={group} cares={cares} pets={pets} />
+      {pets.map((p) => <PetMeds key={p.id} gid={group.id} pet={p} />)}
+    </>
+  );
+}
+
+function PetMeds({ gid, pet }: { gid: string; pet: Pet }) {
+  const now = useNow();
+  const { data: meds } = useMedsAt(`groups/${gid}/pets/${pet.id}`);
+  const due = meds.filter((m) => m.nextDoseAt && m.nextDoseAt.toDate().getTime() - now.getTime() < 2 * 3600000);
+  return (
+    <>
+      {due.map((m) => {
+        const late = m.nextDoseAt!.toDate().getTime() < now.getTime();
+        return (
+          <div key={m.id} className="item">
+            <span className={`icon-tile ${late ? 'red' : 'amber'}`}>💊</span>
+            <span className="grow">
+              <span className="item-title ellipsis">{late ? `Toca ${m.name}` : `${m.name} a las ${clock(m.nextDoseAt!.toDate())}`}</span>
+              <span className="faint">{pet.emoji} {pet.name}{m.dose ? ` · ${m.dose}` : ''}</span>
+            </span>
+            <Link to={`/g/${gid}/mascotas/${pet.id}`} className="btn secondary small">Ver</Link>
+          </div>
+        );
+      })}
     </>
   );
 }

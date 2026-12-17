@@ -10,6 +10,7 @@ import { GroupLayout } from './pages/GroupLayout';
 import { CalendarPage } from './pages/Calendar';
 import { Shopping } from './pages/Shopping';
 import { Kids } from './pages/Kids';
+import { Pets, PetPage } from './pages/Pets';
 import { ChildPage } from './pages/Child';
 import { GroupSettings } from './pages/GroupSettings';
 import { UnifiedCalendar } from './pages/UnifiedCalendar';
@@ -40,6 +41,8 @@ export function App() {
               <Route path="compra" element={<Shopping />} />
               <Route path="hijos" element={<Kids />} />
               <Route path="hijos/:cid" element={<ChildPage />} />
+              <Route path="mascotas" element={<Pets />} />
+              <Route path="mascotas/:pid" element={<PetPage />} />
               <Route path="ajustes" element={<GroupSettings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
