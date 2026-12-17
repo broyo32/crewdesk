@@ -79,7 +79,7 @@ export function Home() {
                 <span className="stat-num">{pending}</span>
                 <span className="faint">{pending === 1 ? 'producto pendiente' : 'productos pendientes'}</span>
               </Link>
-              <Link to="/calendario" className="tile cyan">
+              <Link to="/calendario?vista=proximos" className="tile cyan">
                 <span className="faint">Próximos 7 días</span>
                 <span className="stat-num">{week.length}</span>
                 <span className="faint ellipsis">{week[0] ? `siguiente: ${relativeDay(week[0].day, now).toLowerCase()}` : 'nada a la vista'}</span>

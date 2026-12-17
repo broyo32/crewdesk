@@ -1,13 +1,15 @@
 // CrewDesk Cloud Functions: push notifications.
 //  - Immediate: a new event, "Voy a comprar", join requests, being accepted.
 //  - Scheduled (every 5 minutes): event reminders and medication doses.
+//  - Scheduled (09:00 Madrid): summary of the day's events, on days with any.
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
-import { nextReminder, type Recurrence } from '../../src/lib/recurrence';
+import { nextReminder, occurrencesBetween, type Recurrence } from '../../src/lib/recurrence';
+import { today } from '../../src/lib/time';
 import { dateToWall, relativeDayText, timeOf } from './text';
 
 initializeApp();
@@ -147,6 +149,49 @@ export const onGroupUpdated = onDocumentUpdated('groups/{gid}', async (event) =>
   if (added.length) {
     await sendTo(added, { title: '¡Ya estás dentro!', body: `Te han aceptado en ${after.emoji ?? ''} ${after.name}`, link: `/g/${event.params.gid}` });
   }
+});
+
+// ---------- Daily summary (09:00) ----------
+
+interface DayItem {
+  start: string;
+  allDay: boolean;
+  text: string;
+}
+
+/** Builds "Todo el día · 🎂 Cumple de Ana" / "10:00 🦷 Dentista" lines for each member with events today. */
+function dailyLines(items: DayItem[]): string[] {
+  return [...items]
+    .sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.start.localeCompare(b.start)))
+    .map((i) => `${i.allDay ? 'Todo el día' : timeOf(i.start)} · ${i.text}`);
+}
+
+export const dailySummary = onSchedule({ schedule: '0 9 * * *', timeZone: 'Europe/Madrid', retryCount: 0 }, async () => {
+  const day = today();
+  const perUser = new Map<string, DayItem[]>();
+  const groups = await db.collection('groups').get();
+  for (const g of groups.docs) {
+    const group = g.data() as GroupDoc;
+    const events = await g.ref.collection('events').get();
+    for (const e of events.docs) {
+      const ev = e.data() as EventDoc;
+      const targets = ev.forUids?.length ? ev.forUids.filter((u) => group.memberIds.includes(u)) : group.memberIds;
+      for (const occ of occurrencesBetween(ev.start, ev.recurrence, ev.exdates ?? [], day, day)) {
+        const item = { start: occ, allDay: ev.allDay, text: `${ev.emoji ? ev.emoji + ' ' : ''}${ev.title}` };
+        for (const uid of targets) perUser.set(uid, [...(perUser.get(uid) ?? []), item]);
+      }
+    }
+  }
+  await Promise.all(
+    [...perUser].map(([uid, items]) =>
+      sendTo([uid], {
+        title: `📅 Hoy tienes ${items.length === 1 ? '1 evento' : `${items.length} eventos`}`,
+        body: dailyLines(items).join('\n'),
+        link: `/calendario?dia=${day}`,
+        tag: `daily-${day}`,
+      }),
+    ),
+  );
 });
 
 // ---------- Scheduled reminders ----------
