@@ -253,13 +253,14 @@ label.field { min-width: 0; }
   background: color-mix(in srgb, var(--tile) 90%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 10px 30px rgba(14, 33, 51, 0.12); pointer-events: auto;
 }
-.bottom-nav a {
+.bottom-nav a, .bottom-nav button {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 999px;
   color: var(--ink-3); text-decoration: none; font-size: 14px; font-weight: 800; letter-spacing: -0.01em;
 }
-.bottom-nav a .lbl { display: none; }
-.bottom-nav a.active { flex: 0 0 auto; padding: 0 20px; background: var(--navy); color: var(--on-navy); }
-.bottom-nav a.active .lbl { display: inline; }
+.bottom-nav button { border: 0; background: none; font-family: inherit; cursor: pointer; padding: 0; }
+.bottom-nav a .lbl, .bottom-nav button .lbl { display: none; }
+.bottom-nav a.active, .bottom-nav button.active { flex: 0 0 auto; padding: 0 20px; background: var(--navy); color: var(--on-navy); }
+.bottom-nav a.active .lbl, .bottom-nav button.active .lbl { display: inline; }
 
 /* ---------- Sheet ---------- */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(10, 22, 33, 0.45); z-index: 40; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s ease; }

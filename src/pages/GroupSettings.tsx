@@ -5,11 +5,12 @@ import { db } from '../lib/firebase';
 import { useAuth, useLive } from '../lib/hooks';
 import { approve, inviteLink, leave, regenerateInvite, reject } from '../lib/groups';
 import { EmojiPicker, Icon, PageHeader, useToast } from '../components/ui';
+import { NAV_SLOTS, navLayout, sectionsOf } from '../lib/nav';
 import { availableModules, MAX_MEMBERS, MODULE_LABEL, TYPE_LABEL, type Group, type ModuleId } from '../lib/types';
 
 export function GroupSettings() {
   const group = useOutletContext<Group>();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const uid = user!.uid;
   const nav = useNavigate();
   const toast = useToast();
@@ -145,6 +146,8 @@ export function GroupSettings() {
         </section>
       )}
 
+      <NavPicker group={group} uid={uid} pins={profile?.navPins?.[group.id]} />
+
       <section className="stack">
         <button type="button" className="btn danger" onClick={doLeave}>Salir de este CrewDesk</button>
         {group.createdBy === uid && <button type="button" className="btn danger" onClick={doDelete}>Eliminar CrewDesk</button>}
@@ -152,5 +155,35 @@ export function GroupSettings() {
 
       {picking && <EmojiPicker value={emoji} onChange={setEmoji} onClose={() => setPicking(false)} />}
     </main>
+  );
+}
+
+/** Which sections go in the bottom bar (per person). Only when they don't all fit. */
+function NavPicker({ group, uid, pins }: { group: Group; uid: string; pins?: string[] }) {
+  const sections = sectionsOf(group);
+  if (sections.length <= NAV_SLOTS) return null;
+  const { bar } = navLayout(sections, pins);
+  const chosen = bar.map((s) => s.key as string);
+  async function toggle(key: string, on: boolean) {
+    const next = on ? [...chosen, key] : chosen.filter((k) => k !== key);
+    await updateDoc(doc(db, 'users', uid), { [`navPins.${group.id}`]: next });
+  }
+  return (
+    <section className="stack">
+      <h2>Barra inferior</h2>
+      <p className="faint">Elige hasta {NAV_SLOTS} secciones. El resto, y los ajustes, quedan en «Más». Solo cambia tu barra.</p>
+      <div className="list">
+        {sections.map((s) => {
+          const on = chosen.includes(s.key);
+          return (
+            <label key={s.key} className="item" style={{ cursor: 'pointer' }}>
+              <span className="icon-tile cyan"><Icon name={s.icon} size={20} /></span>
+              <span className="grow item-title">{s.label}</span>
+              <input type="checkbox" className="switch" checked={on} disabled={!on && chosen.length >= NAV_SLOTS} onChange={(e) => toggle(s.key, e.target.checked)} />
+            </label>
+          );
+        })}
+      </div>
+    </section>
   );
 }
