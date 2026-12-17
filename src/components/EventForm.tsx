@@ -6,10 +6,16 @@ import { REMIND_OPTIONS } from '../lib/events';
 import { timeOf, WEEKDAYS_SHORT, weekday } from '../lib/time';
 import { useChildren } from '../lib/kids';
 import { usePets } from '../lib/pets';
-import { EmojiPicker, Sheet, useToast } from './ui';
+import { EmojiPicker, Icon, Sheet, useToast } from './ui';
 import type { CalEvent, Group } from '../lib/types';
 
 type Scope = 'this' | 'following' | 'all';
+
+/** "10:30" → "11:30" (capped at 23:59). */
+function plusOneHour(t: string): string {
+  const [h, m] = (t || '10:00').split(':').map(Number);
+  return h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
 
 const EMOJI_HINTS: [RegExp, string][] = [
   [/cumple/i, '🎂'], [/aniversario/i, '💞'], [/cena|comida|restaurante/i, '🍽️'], [/caf[eé]/i, '☕'],
@@ -173,7 +179,17 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, petId, 
             </div>
             <div className="item">
               <span className="grow">Termina <span className="faint">(opcional)</span></span>
-              <input type="time" className="input" style={{ width: 'auto' }} value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="Hora de fin (opcional)" />
+              {endTime ? (
+                <>
+                  <input type="time" className="input" style={{ width: 'auto' }} value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="Hora de fin (opcional)" />
+                  {/* iOS's "Restablecer" can't empty a time field, so removing it has its own button. */}
+                  <button type="button" className="icon-btn plain" style={{ width: 36, color: 'var(--ink-3)' }} aria-label="Quitar hora de fin" onClick={() => setEndTime('')}>
+                    <Icon name="close" size={18} />
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn small secondary" onClick={() => setEndTime(plusOneHour(time))}>Añadir</button>
+              )}
             </div>
           </>
         )}
