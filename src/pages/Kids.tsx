@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { addDoc, collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useChildren, pregnancyWeek, age, DEFAULT_CHECKLIST } from '../lib/kids';
+import { BackButton, Icon, Sheet } from '../components/ui';
+import { today } from '../lib/time';
+import type { Group } from '../lib/types';
+
+export function Kids() {
+  const group = useOutletContext<Group>();
+  const { data: kids, loading } = useChildren(group.id);
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <main className="screen">
+      <div className="topbar">
+        <BackButton to="/" />
+        <h1>Hijos</h1>
+      </div>
+      {!loading && kids.length === 0 && (
+        <div className="card stack" style={{ alignItems: 'flex-start' }}>
+          <span style={{ fontSize: 36 }}>👶</span>
+          <h3>Añade a vuestro peque</h3>
+          <p className="muted small">O el embarazo, si aún está en camino: semanas, citas, lista de cosas para el bebé, y después tomas, pañales, sueño y medicación.</p>
+          <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" /> Añadir</button>
+        </div>
+      )}
+      {kids.length > 0 && (
+        <div className="list">
+          {kids.map((k) => (
+            <Link key={k.id} to={k.id} className="item" style={{ textDecoration: 'none' }}>
+              <span className="emoji-badge">{k.status === 'pregnancy' ? '🤰' : '👶'}</span>
+              <span className="grow">
+                <b style={{ display: 'block' }}>{k.name}</b>
+                <span className="faint">
+                  {k.status === 'pregnancy' && k.dueDate ? `Semana ${pregnancyWeek(k.dueDate).week}` : k.birthDate ? age(k.birthDate) : ''}
+                </span>
+              </span>
+              <Icon name="chevron" size={18} />
+            </Link>
+          ))}
+        </div>
+      )}
+      {kids.length > 0 && <button type="button" className="btn secondary" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Añadir otro</button>}
+      {adding && <AddChild group={group} onClose={() => setAdding(false)} />}
+    </main>
+  );
+}
+
+function AddChild({ group, onClose }: { group: Group; onClose: () => void }) {
+  const nav = useNavigate();
+  const [status, setStatus] = useState<'pregnancy' | 'born'>('pregnancy');
+  const [name, setName] = useState('');
+  const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!date) return;
+    setBusy(true);
+    const ref = await addDoc(collection(db, 'groups', group.id, 'children'), {
+      name: name.trim() || (status === 'pregnancy' ? 'Bebé' : 'Peque'),
+      status,
+      dueDate: status === 'pregnancy' ? date : null,
+      birthDate: status === 'born' ? date : null,
+      createdAt: serverTimestamp(),
+    });
+    if (status === 'pregnancy') {
+      const batch = writeBatch(db);
+      DEFAULT_CHECKLIST.forEach((text, i) => batch.set(doc(collection(db, ref.path, 'checklist')), { text, done: false, order: i }));
+      await batch.commit();
+    }
+    onClose();
+    nav(ref.id);
+  }
+
+  return (
+    <Sheet title="Añadir" onClose={onClose}>
+      <div className="seg">
+        <button type="button" className={status === 'pregnancy' ? 'on' : ''} onClick={() => setStatus('pregnancy')}>🤰 En camino</button>
+        <button type="button" className={status === 'born' ? 'on' : ''} onClick={() => setStatus('born')}>👶 Ya ha nacido</button>
+      </div>
+      <label className="field">
+        Nombre {status === 'pregnancy' && '(o apodo, se puede cambiar)'}
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={status === 'pregnancy' ? 'Ej. Garbancito' : ''} />
+      </label>
+      <label className="field">
+        {status === 'pregnancy' ? 'Fecha prevista de parto' : 'Fecha de nacimiento'}
+        <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} max={status === 'born' ? today() : undefined} />
+      </label>
+      <button type="button" className="btn block" disabled={!date || busy} onClick={save}>Guardar</button>
+    </Sheet>
+  );
+}
