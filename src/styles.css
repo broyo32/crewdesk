@@ -216,6 +216,12 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 textarea.input { min-height: 84px; resize: vertical; }
 .input:focus { outline: 2px solid var(--cyan); outline-offset: 0; }
 .input::placeholder { color: var(--ink-3); }
+/* iOS Safari gives date/time inputs a native width that overflows narrow screens. */
+input[type='date'].input, input[type='datetime-local'].input, input[type='time'].input {
+  -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left;
+}
+.input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+label.field { min-width: 0; }
 .check { width: 24px; height: 24px; accent-color: var(--cyan); flex: none; margin: 0; }
 .switch {
   appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 999px; background: var(--tile-2);
@@ -334,3 +340,10 @@ textarea.input { min-height: 84px; resize: vertical; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .attention:not(:has(.item)) { display: none; }
+
+/* Row of big emoji to pick from (pets). */
+.emoji-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.emoji-row button { width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--tile); font-size: 22px; cursor: pointer; }
+.emoji-row button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--accent-soft); }
+/* Secondary buttons inside grey lists need their own surface to read as buttons. */
+.list:not(.white) .btn.secondary { background: var(--surface); }

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/hooks';
 import { createGroup } from '../lib/groups';
 import { BackButton, EmojiPicker, Icon, Sheet } from '../components/ui';
-import { MODULE_LABEL, modulesFor, TYPE_LABEL, type GroupType, type ModuleId } from '../lib/types';
+import { availableModules, MODULE_LABEL, modulesFor, TYPE_LABEL, type GroupType, type ModuleId } from '../lib/types';
 
 export function CreateGroup() {
   const { user, profile } = useAuth();
@@ -128,7 +128,7 @@ export function CreateGroup() {
           <div className="stack">
             <h2>Módulos</h2>
             <div className="list">
-              {modulesFor(type).map((m) => (
+              {availableModules(type).map((m) => (
                 <label key={m} className="item" style={{ cursor: 'pointer' }}>
                   <span className="grow item-title">{MODULE_LABEL[m]}</span>
                   <input

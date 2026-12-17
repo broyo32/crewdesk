@@ -1,7 +1,9 @@
 // CrewDesk Cloud Functions: push notifications.
 //  - Immediate: a new event, "Voy a comprar", join requests, being accepted.
-//  - Scheduled (every 5 minutes): event reminders and medication doses.
-//  - Scheduled (09:00 Madrid): summary of the day's events, on days with any.
+//  - Scheduled (every 5 minutes): event reminders, medication doses (kids and
+//    pets) and reminders with a time.
+//  - Scheduled (09:00 Madrid): summary of the day's events and pet care tasks,
+//    including care that became overdue (notified once), on days with any.
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -10,6 +12,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { nextReminder, occurrencesBetween, type Recurrence } from '../../src/lib/recurrence';
 import { today } from '../../src/lib/time';
+import { careStatus, daysLate, dueDay, type CareSchedule } from '../../src/lib/cares';
 import { dateToWall, relativeDayText, timeOf } from './text';
 
 initializeApp();
@@ -29,6 +32,7 @@ interface GroupDoc {
   memberIds: string[];
   adminIds: string[];
   memberNames?: Record<string, string>;
+  modules?: string[];
 }
 
 const INVALID = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']);
@@ -166,40 +170,120 @@ function dailyLines(items: DayItem[]): string[] {
     .map((i) => `${i.allDay ? 'Todo el día' : timeOf(i.start)} · ${i.text}`);
 }
 
+interface CareDoc {
+  title: string;
+  emoji?: string;
+  petId: string | null;
+  schedule: CareSchedule;
+  startDay: string;
+  lastDoneDay?: string | null;
+  lateNotifiedFor?: string | null;
+}
+
+interface Summary {
+  events: DayItem[];
+  cares: string[];
+  late: string[];
+  link?: string;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export const dailySummary = onSchedule({ schedule: '0 9 * * *', timeZone: 'Europe/Madrid', retryCount: 0 }, async () => {
   const day = today();
-  const perUser = new Map<string, DayItem[]>();
+  const perUser = new Map<string, Summary>();
+  const summaryOf = (uid: string) => {
+    if (!perUser.has(uid)) perUser.set(uid, { events: [], cares: [], late: [] });
+    return perUser.get(uid)!;
+  };
+  const users = new Set<string>();
   const groups = await db.collection('groups').get();
   for (const g of groups.docs) {
     const group = g.data() as GroupDoc;
+    group.memberIds.forEach((u) => users.add(u));
+
     const events = await g.ref.collection('events').get();
     for (const e of events.docs) {
       const ev = e.data() as EventDoc;
       const targets = ev.forUids?.length ? ev.forUids.filter((u) => group.memberIds.includes(u)) : group.memberIds;
       for (const occ of occurrencesBetween(ev.start, ev.recurrence, ev.exdates ?? [], day, day)) {
         const item = { start: occ, allDay: ev.allDay, text: `${ev.emoji ? ev.emoji + ' ' : ''}${ev.title}` };
-        for (const uid of targets) perUser.set(uid, [...(perUser.get(uid) ?? []), item]);
+        for (const uid of targets) summaryOf(uid).events.push(item);
       }
     }
+
+    if (group.modules?.includes('pets')) {
+      const [cares, pets] = await Promise.all([g.ref.collection('cares').get(), g.ref.collection('pets').get()]);
+      const petName = new Map(pets.docs.map((p) => [p.id, `${p.get('emoji') ?? ''} ${p.get('name')}`.trim()]));
+      for (const c of cares.docs) {
+        const care = c.data() as CareDoc;
+        const status = careStatus(care, day);
+        const label = `${care.emoji ? care.emoji + ' ' : ''}${care.title}${care.petId && petName.has(care.petId) ? ` (${petName.get(care.petId)})` : ''}`;
+        if (status === 'today') {
+          for (const uid of group.memberIds) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).cares.push(label);
+        } else if (status === 'late' && care.lateNotifiedFor !== dueDay(care)) {
+          // Overdue care is notified once, then only shown on the home screen.
+          const n = daysLate(care, day);
+          for (const uid of group.memberIds) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).late.push(`⚠️ ${label}: ${n === 1 ? 'tocaba ayer' : `tocaba hace ${n} días`}`);
+          await c.ref.update({ lateNotifiedFor: dueDay(care) });
+        }
+      }
+    }
+
+    // Tidy up shared reminders done more than 2 days ago.
+    await cleanReminders(g.ref.collection('reminders'));
   }
+  await Promise.all([...users].map((u) => cleanReminders(db.collection('users').doc(u).collection('reminders'))));
+
   await Promise.all(
-    [...perUser].map(([uid, items]) =>
-      sendTo([uid], {
-        title: `📅 Hoy tienes ${items.length === 1 ? '1 evento' : `${items.length} eventos`}`,
-        body: dailyLines(items).join('\n'),
-        link: `/calendario?dia=${day}`,
+    [...perUser].map(([uid, s]) => {
+      const parts = [
+        s.events.length ? plural(s.events.length, 'evento', 'eventos') : '',
+        s.cares.length ? plural(s.cares.length, 'cuidado', 'cuidados') : '',
+        s.late.length ? plural(s.late.length, 'atrasado', 'atrasados') : '',
+      ].filter(Boolean);
+      if (!parts.length) return null;
+      return sendTo([uid], {
+        title: `📅 Hoy: ${parts.join(' · ')}`,
+        body: [...dailyLines(s.events), ...s.late, ...s.cares.map((c) => `🐾 ${c}`)].join('\n'),
+        link: s.events.length ? `/calendario?dia=${day}` : s.link ?? '/',
         tag: `daily-${day}`,
-      }),
-    ),
+      });
+    }),
   );
 });
+
+async function cleanReminders(col: FirebaseFirestore.CollectionReference) {
+  const done = await col.where('done', '==', true).get();
+  const cutoff = Date.now() - 2 * 86400000;
+  await Promise.all(done.docs.filter((d) => (d.get('doneAt')?.toMillis() ?? 0) < cutoff).map((d) => d.ref.delete()));
+}
 
 // ---------- Scheduled reminders ----------
 
 export const tick = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/Madrid', retryCount: 0 }, async () => {
   const now = Timestamp.now();
-  await Promise.all([eventReminders(now), medReminders(now)]);
+  await Promise.all([eventReminders(now), medReminders(now), timedReminders(now)]);
 });
+
+/** Reminders with a time: users/{uid}/reminders (personal) or groups/{gid}/reminders (everyone). */
+async function timedReminders(now: Timestamp) {
+  const due = await db.collectionGroup('reminders').where('pushAt', '<=', now).limit(200).get();
+  for (const d of due.docs) {
+    const r = d.data() as { text: string; done?: boolean; pushAt: Timestamp };
+    const owner = d.ref.parent.parent!;
+    const late = now.toMillis() - r.pushAt.toMillis() > 6 * 3600000;
+    if (!r.done && !late) {
+      if (owner.parent.id === 'users') {
+        await sendTo([owner.id], { title: `🔔 ${r.text}`, body: 'Recordatorio', link: '/', tag: `rem-${d.id}` });
+      } else {
+        const g = await getGroup(owner.id);
+        if (g) await sendTo(g.memberIds, { title: `🔔 ${r.text}`, body: `Recordatorio para todos en ${g.emoji ?? ''} ${g.name}`.replace('  ', ' '), link: '/', tag: `rem-${d.id}` });
+      }
+    }
+    await d.ref.update({ pushAt: null });
+  }
+}
 
 async function eventReminders(now: Timestamp) {
   const due = await db.collectionGroup('events').where('nextReminderAt', '<=', now).limit(200).get();
@@ -244,7 +328,7 @@ async function medReminders(now: Timestamp) {
       await sendTo(g.memberIds, {
         title: `💊 Toca ${med.name}`,
         body: `${child.get('name')}${med.dose ? ` · ${med.dose}` : ''}. Pulsa «Dada» en la app al dársela.`,
-        link: `/g/${gid}/hijos/${childRef.id}`,
+        link: `/g/${gid}/${childRef.parent.id === 'pets' ? 'mascotas' : 'hijos'}/${childRef.id}`,
         tag: `med-${d.id}`,
       });
     }

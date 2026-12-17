@@ -1,8 +1,9 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { Recurrence } from './recurrence';
+import type { CareSchedule } from './cares';
 
 export type GroupType = 'pareja' | 'pareja_casa' | 'piso' | 'arriesgo' | 'familia';
-export type ModuleId = 'calendar' | 'shopping' | 'kids';
+export type ModuleId = 'calendar' | 'shopping' | 'kids' | 'pets';
 
 export interface Group {
   id: string;
@@ -39,6 +40,7 @@ export interface CalEvent {
   /** Who it's for; empty = everyone in the group. */
   forUids: string[];
   childId?: string | null;
+  petId?: string | null;
   createdBy: string;
 }
 
@@ -136,12 +138,65 @@ export const TYPE_LABEL: Record<GroupType, string> = {
 
 export const MAX_MEMBERS: Partial<Record<GroupType, number>> = { pareja: 2, pareja_casa: 2 };
 
+/** Modules switched on when a CrewDesk of this type is created. */
 export function modulesFor(type: GroupType): ModuleId[] {
   return type === 'piso' || type === 'arriesgo' ? ['calendar', 'shopping'] : ['calendar', 'shopping', 'kids'];
+}
+
+/** Modules that can be switched on for this type (pets are off by default everywhere). */
+export function availableModules(type: GroupType): ModuleId[] {
+  return [...modulesFor(type), 'pets'];
 }
 
 export const MODULE_LABEL: Record<ModuleId, string> = {
   calendar: 'Calendario',
   shopping: 'Lista de la compra',
   kids: 'Hijos y embarazo',
+  pets: 'Mascotas',
 };
+
+/** A pet, or a group of animals with one profile (aquarium fish, turtles, ant farm). */
+export interface Pet {
+  id: string;
+  name: string;
+  emoji: string;
+  kind: 'animal' | 'group';
+  species?: string;
+  breed?: string;
+  birthDate?: string | null;
+  chip?: string;
+  allergies?: string;
+  vet?: string;
+}
+
+/** A recurring care task: for one pet, or for the whole house when petId is null. */
+export interface Care {
+  id: string;
+  title: string;
+  emoji: string;
+  petId: string | null;
+  schedule: CareSchedule;
+  /** Day it was created: first due day. */
+  startDay: string;
+  lastDoneDay?: string | null;
+  lastDoneAt?: Timestamp | null;
+  lastDoneBy?: string | null;
+  /** Due day whose "late" notification was already sent. */
+  lateNotifiedFor?: string | null;
+  createdBy: string;
+}
+
+/** A one-off reminder. Personal (users/{uid}/reminders) or shared with a group (groups/{gid}/reminders). */
+export interface Reminder {
+  id: string;
+  text: string;
+  /** Optional wall time "YYYY-MM-DDTHH:mm". */
+  at?: string | null;
+  /** When to send the push; cleared once sent. */
+  pushAt?: Timestamp | null;
+  done: boolean;
+  doneBy?: string | null;
+  doneAt?: Timestamp | null;
+  createdBy: string;
+  createdAt?: Timestamp;
+}

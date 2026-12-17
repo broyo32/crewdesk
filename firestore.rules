@@ -36,6 +36,11 @@ service cloud.firestore {
       match /tokens/{tokenId} {
         allow read, write: if signedIn() && me() == uid;
       }
+
+      // Personal reminders: only their owner sees them.
+      match /reminders/{reminderId} {
+        allow read, write: if signedIn() && me() == uid;
+      }
     }
 
     // ---------- Invites: code -> group ----------

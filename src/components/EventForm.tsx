@@ -5,6 +5,7 @@ import { describe, truncateBefore, type Freq, type Recurrence } from '../lib/rec
 import { REMIND_OPTIONS } from '../lib/events';
 import { timeOf, WEEKDAYS_SHORT, weekday } from '../lib/time';
 import { useChildren } from '../lib/kids';
+import { usePets } from '../lib/pets';
 import { EmojiPicker, Sheet, useToast } from './ui';
 import type { CalEvent, Group } from '../lib/types';
 
@@ -32,12 +33,13 @@ interface Props {
   /** When editing: the event and the occurrence that was tapped. */
   editing?: { event: CalEvent; start: string; scope: Scope } | null;
   childId?: string;
+  petId?: string;
   onClose: () => void;
 }
 
 type RepeatChoice = 'none' | Freq | 'custom';
 
-export function EventForm({ groups, uid, groupId, day, editing, childId, onClose }: Props) {
+export function EventForm({ groups, uid, groupId, day, editing, childId, petId, onClose }: Props) {
   const toast = useToast();
   const ev = editing?.event;
   const occDay = editing?.start.slice(0, 10);
@@ -62,10 +64,13 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, onClose
   const [forUid, setForUid] = useState<string>(ev?.forUids?.[0] ?? '');
   const [location, setLocation] = useState(ev?.location ?? '');
   const [note, setNote] = useState(ev?.note ?? '');
-  const [child, setChild] = useState(ev?.childId ?? childId ?? '');
+  // Who the event is about: "c:<childId>", "p:<petId>" or "".
+  const initialLink = ev?.childId ? `c:${ev.childId}` : ev?.petId ? `p:${ev.petId}` : childId ? `c:${childId}` : petId ? `p:${petId}` : '';
+  const [link, setLink] = useState(initialLink);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: kids } = useChildren(group?.modules.includes('kids') ? gid : undefined);
+  const { data: pets } = usePets(group?.modules.includes('pets') ? gid : undefined);
 
   const freq: Freq | null = repeat === 'none' ? null : repeat === 'custom' ? unit : repeat;
   const recurrence: Recurrence | null = useMemo(() => {
@@ -100,7 +105,8 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, onClose
       recurrence,
       remindMinutes: remind,
       forUids: forUid ? [forUid] : [],
-      childId: child || null,
+      childId: link.startsWith('c:') ? link.slice(2) : null,
+      petId: link.startsWith('p:') ? link.slice(2) : null,
     };
     try {
       if (!ev) {
@@ -250,12 +256,13 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, onClose
         </label>
       )}
 
-      {kids.length > 0 && (
+      {kids.length + pets.length > 0 && (
         <label className="field">
           Relacionado con
-          <select className="input" value={child} onChange={(e) => setChild(e.target.value)}>
+          <select className="input" value={link} onChange={(e) => setLink(e.target.value)}>
             <option value="">Nadie en concreto</option>
-            {kids.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+            {kids.map((k) => <option key={k.id} value={`c:${k.id}`}>{k.name}</option>)}
+            {pets.map((p) => <option key={p.id} value={`p:${p.id}`}>{p.emoji} {p.name}</option>)}
           </select>
         </label>
       )}

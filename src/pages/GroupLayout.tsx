@@ -13,6 +13,7 @@ export function GroupLayout() {
     { to: `/g/${gid}/calendario`, label: 'Calendario', icon: 'calendar' },
     ...(group.modules.includes('shopping') ? [{ to: `/g/${gid}/compra`, label: 'Compra', icon: 'cart' }] : []),
     ...(group.modules.includes('kids') ? [{ to: `/g/${gid}/hijos`, label: 'Hijos', icon: 'baby' }] : []),
+    ...(group.modules.includes('pets') ? [{ to: `/g/${gid}/mascotas`, label: 'Mascotas', icon: 'paw' }] : []),
     { to: `/g/${gid}/ajustes`, label: 'Ajustes', icon: 'settings' },
   ];
   return (
