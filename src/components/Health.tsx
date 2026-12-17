@@ -1,10 +1,10 @@
 // Health pieces shared by children and pets: medication with a schedule,
 // weight (and height) log, and calendar events linked to them.
 // `base` is the Firestore path of the child or pet, e.g. "groups/g1/pets/p1".
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth, useNow } from '../lib/hooks';
+import { useAuth, useGroups, useNow } from '../lib/hooks';
 import { useMedsAt } from '../lib/kids';
 import { expand, useEventsOf, type Occurrence } from '../lib/events';
 import { addDays, clock, relativeDay, shortDay, timeOf, today, wallToDate, dateToWall } from '../lib/time';
@@ -13,20 +13,20 @@ import { EventForm } from './EventForm';
 import { EventDetail, type Scope } from './CalendarView';
 import type { CalEvent, Group, Growth, Medication } from '../lib/types';
 
-export function MedsDue({ group, base }: { group: Group; base: string }) {
+export function MedsDue({ group, base, readOnly = false }: { group: Group; base: string; readOnly?: boolean }) {
   const { data: meds } = useMedsAt(base);
   const now = useNow();
   if (!meds.length) return null;
   return (
     <section className="stack">
       <h2>Medicación</h2>
-      <div className="list">{meds.map((m) => <MedRow key={m.id} group={group} base={base} med={m} now={now} />)}</div>
+      <div className="list">{meds.map((m) => <MedRow key={m.id} group={group} base={base} med={m} now={now} readOnly={readOnly} />)}</div>
     </section>
   );
 }
 
-function MedRow({ group, base, med, now }: { group: Group; base: string; med: Medication & { id: string }; now: Date }) {
-  const { user } = useAuth();
+function MedRow({ group, base, med, now, readOnly }: { group: Group; base: string; med: Medication & { id: string }; now: Date; readOnly: boolean }) {
+  const { user, profile } = useAuth();
   const toast = useToast();
   const next = med.nextDoseAt?.toDate();
   const late = next && next.getTime() < now.getTime();
@@ -37,6 +37,7 @@ function MedRow({ group, base, med, now }: { group: Group; base: string; med: Me
     await updateDoc(doc(db, base, 'meds', med.id), {
       lastGivenAt: Timestamp.fromDate(at),
       lastGivenBy: user!.uid,
+      lastGivenByName: profile?.name ?? '',
       nextDoseAt: ended ? null : Timestamp.fromDate(nextAt),
       active: !ended,
     });
@@ -48,11 +49,11 @@ function MedRow({ group, base, med, now }: { group: Group; base: string; med: Me
       <span className="grow">
         <b>{med.name}</b>{med.dose ? ` · ${med.dose}` : ''}
         <span className="faint" style={{ display: 'block' }}>
-          Cada {med.everyHours} h{med.lastGivenAt ? ` · última ${clock(med.lastGivenAt.toDate())} (${group.memberNames?.[med.lastGivenBy ?? ''] ?? ''})` : ''}
+          Cada {med.everyHours} h{med.lastGivenAt ? ` · última ${clock(med.lastGivenAt.toDate())} (${med.lastGivenBy === user!.uid ? 'tú' : group.memberNames?.[med.lastGivenBy ?? ''] ?? med.lastGivenByName ?? ''})` : ''}
         </span>
         {next && <span className="small" style={{ color: late ? 'var(--danger)' : 'var(--sage)', fontWeight: 600 }}>{late ? 'Toca ya' : `Próxima: ${relativeDay(dateToWall(next).slice(0, 10), now)} ${clock(next)}`}</span>}
       </span>
-      <button type="button" className="btn small" onClick={given}>Dada</button>
+      {!readOnly && <button type="button" className="btn small" onClick={given}>Dada</button>}
     </div>
   );
 }
@@ -123,7 +124,7 @@ export function GrowthSheet({ base, onClose, height = true }: { base: string; on
   );
 }
 
-export function GrowthList({ list, base }: { list: Growth[]; base: string }) {
+export function GrowthList({ list, base, readOnly = false }: { list: Growth[]; base: string; readOnly?: boolean }) {
   const weights = [...list].reverse().filter((g) => g.weightKg);
   const max = Math.max(...weights.map((g) => g.weightKg!), 1);
   const min = Math.min(...weights.map((g) => g.weightKg!), 0);
@@ -141,7 +142,7 @@ export function GrowthList({ list, base }: { list: Growth[]; base: string }) {
         {list.map((g) => (
           <div key={g.id} className="item">
             <span className="grow"><b>{g.weightKg ? `${String(g.weightKg).replace('.', ',')} kg` : ''}{g.weightKg && g.heightCm ? ' · ' : ''}{g.heightCm ? `${String(g.heightCm).replace('.', ',')} cm` : ''}</b><span className="faint" style={{ display: 'block' }}>{shortDay(g.date)}</span></span>
-            <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)' }} aria-label="Eliminar medida" onClick={() => deleteDoc(doc(db, base, 'growth', g.id))}><Icon name="trash" size={18} /></button>
+            {!readOnly && <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)' }} aria-label="Eliminar medida" onClick={() => deleteDoc(doc(db, base, 'growth', g.id))}><Icon name="trash" size={18} /></button>}
           </div>
         ))}
       </div>
@@ -151,20 +152,29 @@ export function GrowthList({ list, base }: { list: Growth[]; base: string }) {
 
 export type EventLink = { childId: string } | { petId: string };
 
-/** Upcoming calendar events linked to a child or a pet, with an "Añadir" button. */
-export function UpcomingFor({ group, link, emoji, label, days = 365, empty = 'Nada programado. Las citas aparecen también en el calendario.' }: { group: Group; link: EventLink; emoji: string; label: string; days?: number; empty?: string }) {
+/**
+ * Upcoming calendar events linked to a child or a pet, with an "Añadir" button.
+ * Events come from every CrewDesk of mine (a shared child can have family
+ * events in one and private ones in another); `visibleIn` are the CrewDesks
+ * where the profile can be seen, offered when adding one.
+ */
+export function UpcomingFor({ visibleIn, defaultGid, link, emoji, label, days = 365, empty = 'Nada programado. Las citas aparecen también en el calendario.' }: { visibleIn: string[]; defaultGid: string; link: EventLink; emoji: string; label: string; days?: number; empty?: string }) {
   const { user } = useAuth();
-  const { events } = useEventsOf([group.id]);
+  const { groups } = useGroups();
+  const ids = useMemo(() => groups.map((g) => g.id), [groups]);
+  const { events } = useEventsOf(ids);
+  const choices = groups.filter((g) => visibleIn.includes(g.id));
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<Occurrence | null>(null);
   const [editing, setEditing] = useState<{ event: CalEvent; start: string; scope: Scope } | null>(null);
   const t = today();
   const list = expand(events.filter((e) => ('childId' in link ? e.childId === link.childId : e.petId === link.petId)), t, addDays(t, days)).slice(0, 6);
+  const groupOf = (gid: string) => groups.find((g) => g.id === gid);
   return (
     <section className="stack">
       <div className="row between">
         <h2>{label}</h2>
-        <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>Añadir</button>
+        {choices.length > 0 && <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>Añadir</button>}
       </div>
       {list.length === 0 ? (
         <p className="empty tile">{empty}</p>
@@ -173,16 +183,17 @@ export function UpcomingFor({ group, link, emoji, label, days = 365, empty = 'Na
           {list.map((o) => (
             <button key={o.event.id + o.start} type="button" className="item" style={{ width: '100%', border: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }} onClick={() => setOpen(o)}>
               <span className="emoji-badge">{o.event.emoji || emoji}</span>
-              <span className="grow"><b>{o.event.title}</b><span className="faint" style={{ display: 'block' }}>{relativeDay(o.day)}{o.event.allDay ? '' : ` · ${timeOf(o.start)}`}{o.event.location ? ` · ${o.event.location}` : ''}</span></span>
+              <span className="grow"><b>{o.event.title}</b><span className="faint" style={{ display: 'block' }}>{relativeDay(o.day)}{o.event.allDay ? '' : ` · ${timeOf(o.start)}`}{o.event.location ? ` · ${o.event.location}` : ''}{choices.length > 1 && groupOf(o.event.groupId) ? ` · ${groupOf(o.event.groupId)!.emoji} ${groupOf(o.event.groupId)!.name}` : ''}</span></span>
               <Icon name="chevron" size={18} />
             </button>
           ))}
         </div>
       )}
+      {choices.length > 1 && <p className="faint">Cada evento lo ven los miembros del CrewDesk donde se crea.</p>}
       {open && (
         <EventDetail
           occ={open}
-          group={group}
+          group={groupOf(open.event.groupId)}
           onClose={() => setOpen(null)}
           onEdit={(scope) => {
             setEditing({ event: open.event, start: open.start, scope });
@@ -190,9 +201,8 @@ export function UpcomingFor({ group, link, emoji, label, days = 365, empty = 'Na
           }}
         />
       )}
-      {editing && <EventForm groups={[group]} uid={user!.uid} day={editing.start.slice(0, 10)} editing={editing} onClose={() => setEditing(null)} />}
-      {adding && <EventForm groups={[group]} uid={user!.uid} groupId={group.id} day={t} {...link} onClose={() => setAdding(false)} />}
+      {editing && <EventForm groups={groups} uid={user!.uid} day={editing.start.slice(0, 10)} editing={editing} onClose={() => setEditing(null)} />}
+      {adding && <EventForm groups={choices} uid={user!.uid} groupId={choices.some((g) => g.id === defaultGid) ? defaultGid : choices[0]?.id} day={t} {...link} onClose={() => setAdding(false)} />}
     </section>
   );
 }
-

@@ -92,6 +92,41 @@ service cloud.firestore {
         allow delete: if signedIn() && (me() == uid || isAdmin(gid));
       }
 
+      // ---------- Children and pets shared with other CrewDesks ----------
+      // Members of this CrewDesk get full access through the rules below.
+      // People from a CrewDesk it was shared with are listed on the profile
+      // (see src/lib/sharing.ts): viewerIds may see the profile itself, and
+      // access.<part>.read / .write decide each part.
+      function profileData(kind, id) {
+        return get(/databases/$(database)/documents/groups/$(gid)/$(kind)/$(id)).data;
+      }
+      function partOf(sub) {
+        return sub in ['logs', 'checklist'] ? 'daily'
+          : sub in ['meds', 'growth'] ? 'health'
+          : sub == 'details' ? 'info'
+          : 'none';
+      }
+      function canPart(kind, id, sub, mode) {
+        return signedIn() && kind in ['children', 'pets']
+          && me() in profileData(kind, id).get('access', {}).get(partOf(sub), {}).get(mode, []);
+      }
+
+      match /{kind}/{id} {
+        allow read: if signedIn() && kind in ['children', 'pets'] && me() in resource.data.get('viewerIds', []);
+      }
+      match /{kind}/{id}/{sub}/{docId} {
+        allow read: if canPart(kind, id, sub, 'read');
+        allow create, update, delete: if canPart(kind, id, sub, 'write');
+      }
+
+      // Care tasks of a shared pet carry their own lists (kept in sync with the pet).
+      match /cares/{careId} {
+        allow read: if signedIn() && me() in resource.data.get('viewerIds', []);
+        allow update: if signedIn() && me() in resource.data.get('editorIds', [])
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['lastDoneDay', 'lastDoneAt', 'lastDoneBy', 'lastDoneByName', 'lateNotifiedFor']);
+      }
+
       // Events, shopping lists, children and everything below them.
       match /{collection}/{docId} {
         allow read, write: if collection != 'joinRequests' && isMember(gid);

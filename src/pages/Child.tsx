@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Navigate, useOutletContext, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
   addDoc,
   collection,
@@ -13,40 +13,75 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth, useLive, useLiveDoc, useNow } from '../lib/hooks';
+import { useAuth, useGroups, useLive, useLiveDoc, useNow } from '../lib/hooks';
+import { rights, type ChildPart } from '../lib/sharing';
+import { saveDetails, setShare, useDetails } from '../lib/shared';
+import { ShareSection } from '../components/Share';
 import { useLastLog, pregnancyWeek, age, stageOf, trackedOf, TRACK_ALL, TRACK_NONE } from '../lib/kids';
 import { addDays, clock, elapsedShort, relativeDay, shortDay, today, wallToDate, dateToWall } from '../lib/time';
 import { DetailHeader, Icon, Ring, Sheet, useToast } from '../components/ui';
 import { GrowthList, GrowthSheet, MedSheet, MedsDue, UpcomingFor } from '../components/Health';
 import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Tracked } from '../lib/types';
 
+/** Where the child is seen from, and what this person may do with it. */
+interface Ctx {
+  /** CrewDesk the screen is opened from. */
+  viewGid: string;
+  /** CrewDesks of mine where this child can be seen (home + shared). */
+  visibleIn: string[];
+  /** Member of the child's home CrewDesk: can do everything, incl. sharing. */
+  full: boolean;
+  can: Record<ChildPart, { read: boolean; write: boolean }>;
+}
+
 export function ChildPage() {
-  const group = useOutletContext<Group>();
+  const viewGroup = useOutletContext<Group>();
+  const { user } = useAuth();
+  const { groups } = useGroups();
   const { cid } = useParams();
-  const { data: child, loading } = useLiveDoc<Child>(`groups/${group.id}/children/${cid}`);
-  const [tab, setTab] = useState<'main' | 'health' | 'info'>('main');
+  const [params] = useSearchParams();
+  const homeGid = params.get('casa') || viewGroup.id;
+  const homeGroup = groups.find((g) => g.id === homeGid);
+  const { data: child, loading } = useLiveDoc<Child>(`groups/${homeGid}/children/${cid}`);
+  const [tab, setTab] = useState<'main' | 'health' | 'info' | null>(null);
+  const back = `/g/${viewGroup.id}/hijos`;
   if (loading) return null;
-  if (!child) return <Navigate to={`/g/${group.id}/hijos`} replace />;
+  if (!child) return <Navigate to={back} replace />;
   const pregnancy = child.status === 'pregnancy';
+  const full = !!homeGroup;
+  const uid = user!.uid;
+  const ctx: Ctx = {
+    viewGid: viewGroup.id,
+    visibleIn: [homeGid, ...Object.keys(child.shares ?? {})],
+    full,
+    can: { daily: rights(child.access, 'daily', uid, full), health: rights(child.access, 'health', uid, full), info: rights(child.access, 'info', uid, full) },
+  };
+  // Paths use the home CrewDesk; names come from both CrewDesks.
+  const group: Group = { ...viewGroup, id: homeGid, memberNames: { ...(homeGroup?.memberNames ?? {}), ...viewGroup.memberNames } };
+  const current = tab ?? (ctx.can.daily.read ? 'main' : 'health');
 
   return (
     <main className="screen">
-      <DetailHeader title={`${pregnancy ? '🤰' : '👶'} ${child.name}`} back={`/g/${group.id}/hijos`} />
+      <DetailHeader title={`${pregnancy ? '🤰' : '👶'} ${child.name}`} back={back} />
+      {homeGid !== viewGroup.id && (
+        <p className="faint" style={{ textAlign: 'center', marginTop: -8 }}>Compartido desde {homeGroup ? `${homeGroup.emoji} ${homeGroup.name}` : child.homeLabel ?? 'otro CrewDesk'}{!full && !Object.values(ctx.can).some((c) => c.write) ? ' · solo ver' : ''}</p>
+      )}
       <div className="seg">
-        <button type="button" className={tab === 'main' ? 'on' : ''} onClick={() => setTab('main')}>{pregnancy ? 'Embarazo' : 'Día a día'}</button>
-        <button type="button" className={tab === 'health' ? 'on' : ''} onClick={() => setTab('health')}>{pregnancy ? 'Citas' : 'Salud'}</button>
-        <button type="button" className={tab === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Ficha</button>
+        {ctx.can.daily.read && <button type="button" className={current === 'main' ? 'on' : ''} onClick={() => setTab('main')}>{pregnancy ? 'Embarazo' : 'Día a día'}</button>}
+        <button type="button" className={current === 'health' ? 'on' : ''} onClick={() => setTab('health')}>{pregnancy ? 'Citas' : 'Salud'}</button>
+        <button type="button" className={current === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Ficha</button>
       </div>
-      {tab === 'main' && (pregnancy ? <Pregnancy group={group} child={child} /> : <Daily group={group} child={child} />)}
-      {tab === 'health' && <Health group={group} child={child} />}
-      {tab === 'info' && <Info group={group} child={child} />}
+      {current === 'main' && ctx.can.daily.read && (pregnancy ? <Pregnancy group={group} child={child} ctx={ctx} /> : <Daily group={group} child={child} ctx={ctx} />)}
+      {current === 'health' && <Health group={group} child={child} ctx={ctx} />}
+      {current === 'info' && <Info group={group} child={child} ctx={ctx} homeGroup={homeGroup} />}
     </main>
   );
 }
 
 // ---------- Pregnancy ----------
 
-function Pregnancy({ group, child }: { group: Group; child: Child & { id: string } }) {
+function Pregnancy({ group, child, ctx }: { group: Group; child: Child & { id: string }; ctx: Ctx }) {
+  const ro = !ctx.can.daily.write;
   const w = pregnancyWeek(child.dueDate!);
   const pct = Math.min(100, Math.max(0, ((w.week * 7 + w.day) / 280) * 100));
   const q = useMemo(() => query(collection(db, 'groups', group.id, 'children', child.id, 'checklist'), orderBy('order')), [group.id, child.id]);
@@ -70,7 +105,7 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
           <div><b style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{Math.round(pct)}%</b><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>completado</span></div>
         </Ring>
       </div>
-      <UpcomingFor group={group} link={{ childId: child.id }} emoji="🩺" label="Próximas citas" />
+      <UpcomingFor visibleIn={ctx.visibleIn} defaultGid={ctx.viewGid} link={{ childId: child.id }} emoji="🩺" label="Próximas citas" />
 
       <section className="stack">
         <h2>Cosas para el bebé {list.length > 0 && `· faltan ${left}`}</h2>
@@ -78,14 +113,14 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
           {list.map((i) => (
             <div key={i.id} className="shop-item">
               <label>
-                <input type="checkbox" className="round-check" checked={i.done} onChange={() => updateDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id), { done: !i.done })} />
+                <input type="checkbox" className="round-check" checked={i.done} disabled={ro} onChange={() => updateDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id), { done: !i.done })} />
                 <span className="grow" style={{ textDecoration: i.done ? 'line-through' : undefined, color: i.done ? 'var(--ink-3)' : undefined }}>{i.text}</span>
               </label>
-              <button type="button" className="icon-btn plain" aria-label={`Eliminar ${i.text}`} style={{ color: 'var(--ink-3)' }} onClick={() => deleteDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id))}><Icon name="trash" size={18} /></button>
+              {!ro && <button type="button" className="icon-btn plain" aria-label={`Eliminar ${i.text}`} style={{ color: 'var(--ink-3)' }} onClick={() => deleteDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id))}><Icon name="trash" size={18} /></button>}
             </div>
           ))}
         </div>
-        <form
+        {!ro && <form
           className="row"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -96,10 +131,10 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
         >
           <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Añadir cosa…" aria-label="Añadir cosa" />
           <button className="round-add" style={{ width: 50, height: 50, boxShadow: 'none' }} aria-label="Añadir"><Icon name="plus" size={22} stroke={2.4} /></button>
-        </form>
+        </form>}
       </section>
 
-      <button type="button" className="btn" onClick={() => setBorn(true)}>🎉 ¡Ha nacido!</button>
+      {ctx.full && <button type="button" className="btn" onClick={() => setBorn(true)}>🎉 ¡Ha nacido!</button>}
       {born && <BornSheet group={group} child={child} onClose={() => setBorn(false)} />}
     </>
   );
@@ -128,8 +163,9 @@ function BornSheet({ group, child, onClose }: { group: Group; child: Child & { i
 
 // ---------- Daily (feeds, diapers, sleep) ----------
 
-function Daily({ group, child }: { group: Group; child: Child & { id: string } }) {
-  const { user } = useAuth();
+function Daily({ group, child, ctx }: { group: Group; child: Child & { id: string }; ctx: Ctx }) {
+  const { user, profile } = useAuth();
+  const ro = !ctx.can.daily.write;
   const toast = useToast();
   const now = useNow(20000);
   const feed = useLastLog(group.id, child.id, 'feed');
@@ -143,11 +179,11 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
   const q = useMemo(() => query(collection(db, 'groups', group.id, 'children', child.id, 'logs'), where('start', '>=', since), orderBy('start', 'desc'), limit(60)), [group.id, child.id, since]);
   const { data: logs } = useLive<BabyLog>(q, [q]);
   const shown = logs.filter((l) => tr[l.type]);
-  const name = (uid: string) => (uid === user!.uid ? 'tú' : group.memberNames?.[uid] ?? '');
+  const name = (uid: string, fallback?: string) => (uid === user!.uid ? 'tú' : group.memberNames?.[uid] ?? fallback ?? '');
   const logsRef = collection(db, 'groups', group.id, 'children', child.id, 'logs');
 
   async function log(data: Partial<BabyLog>, at: Date) {
-    const ref = await addDoc(logsRef, { ...data, start: Timestamp.fromDate(at), end: null, by: user!.uid });
+    const ref = await addDoc(logsRef, { ...data, start: Timestamp.fromDate(at), end: null, by: user!.uid, byName: profile?.name ?? '' });
     setSheet(null);
     toast({ text: 'Apuntado', action: { label: 'Deshacer', run: () => deleteDoc(ref) } });
   }
@@ -165,16 +201,16 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
         <div className="stat">
           <span className="faint">🍼 Toma</span>
           <span className="big">{feed ? elapsedShort(feed.start.toDate(), now) : '—'}</span>
-          <span className="faint ellipsis">{feed ? `${feedText(feed)} · ${name(feed.by)}` : 'sin registrar'}</span>
-          <button type="button" className="btn small" onClick={() => setSheet('feed')}>+ Toma</button>
+          <span className="faint ellipsis">{feed ? `${feedText(feed)} · ${name(feed.by, feed.byName)}` : 'sin registrar'}</span>
+          {!ro && <button type="button" className="btn small" onClick={() => setSheet('feed')}>+ Toma</button>}
         </div>
         )}
         {tr.diaper && (
         <div className="stat">
           <span className="faint">🧷 Pañal</span>
           <span className="big">{diaper ? elapsedShort(diaper.start.toDate(), now) : '—'}</span>
-          <span className="faint ellipsis">{diaper ? `${diaperText(diaper)} · ${name(diaper.by)}` : 'sin registrar'}</span>
-          <button type="button" className="btn small" onClick={() => setSheet('diaper')}>+ Pañal</button>
+          <span className="faint ellipsis">{diaper ? `${diaperText(diaper)} · ${name(diaper.by, diaper.byName)}` : 'sin registrar'}</span>
+          {!ro && <button type="button" className="btn small" onClick={() => setSheet('diaper')}>+ Pañal</button>}
         </div>
         )}
         {tr.sleep && (
@@ -182,17 +218,17 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
           <span className="faint">🌙 Sueño</span>
           <span className="big">{sleeping ? elapsedShort(sleep!.start.toDate(), now) : sleep?.end ? elapsedShort(sleep.end.toDate(), now) : '—'}</span>
           <span className="faint ellipsis">{sleeping ? 'durmiendo' : sleep?.end ? 'despierto' : 'sin registrar'}</span>
-          <button type="button" className={`btn small ${sleeping ? 'secondary' : ''}`} onClick={toggleSleep}>{sleeping ? 'Despertó' : 'Se durmió'}</button>
+          {!ro && <button type="button" className={`btn small ${sleeping ? 'secondary' : ''}`} onClick={toggleSleep}>{sleeping ? 'Despertó' : 'Se durmió'}</button>}
         </div>
         )}
       </div>
       )}
 
       {(stageOf(child) === 'kid' || count === 0) && (
-        <UpcomingFor group={group} link={{ childId: child.id }} emoji="📌" label="Hoy y mañana" days={1} empty="Nada para hoy ni mañana." />
+        <UpcomingFor visibleIn={ctx.visibleIn} defaultGid={ctx.viewGid} link={{ childId: child.id }} emoji="📌" label="Hoy y mañana" days={1} empty="Nada para hoy ni mañana." />
       )}
 
-      <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} />
+      {ctx.can.health.read && <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} readOnly={!ctx.can.health.write} />}
 
       {count > 0 && (
       <section className="stack">
@@ -208,13 +244,13 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
                   <span className="item-title ellipsis">
                     {l.type === 'feed' ? feedText(l) : l.type === 'diaper' ? diaperText(l) : `Sueño${l.end ? ` hasta ${clock(l.end.toDate())}` : ''}`}
                   </span>
-                  <span className="faint">{relativeDay(dateToWall(l.start.toDate()).slice(0, 10), now)} · {name(l.by)}</span>
+                  <span className="faint">{relativeDay(dateToWall(l.start.toDate()).slice(0, 10), now)} · {name(l.by, l.byName)}</span>
                 </span>
                 <span className="right">
                   <span className="time">{clock(l.start.toDate())}</span>
                   {l.type === 'sleep' && !l.end && <span className="pill cyan">En curso</span>}
                 </span>
-                <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)', width: 36 }} aria-label="Eliminar registro" onClick={() => deleteDoc(doc(logsRef, l.id))}><Icon name="trash" size={18} /></button>
+                {!ro && <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)', width: 36 }} aria-label="Eliminar registro" onClick={() => deleteDoc(doc(logsRef, l.id))}><Icon name="trash" size={18} /></button>}
               </div>
             ))}
           </div>
@@ -265,26 +301,27 @@ function LogSheet({ type, onClose, onSave }: { type: LogType; onClose: () => voi
 
 // ---------- Health ----------
 
-function Health({ group, child }: { group: Group; child: Child & { id: string } }) {
+function Health({ group, child, ctx }: { group: Group; child: Child & { id: string }; ctx: Ctx }) {
+  const h = ctx.can.health;
   const [addMed, setAddMed] = useState(false);
   const [addGrowth, setAddGrowth] = useState(false);
-  const q = useMemo(() => query(collection(db, 'groups', group.id, 'children', child.id, 'growth'), orderBy('date', 'desc')), [group.id, child.id]);
+  const q = useMemo(() => (h.read ? query(collection(db, 'groups', group.id, 'children', child.id, 'growth'), orderBy('date', 'desc')) : null), [group.id, child.id, h.read]);
   const { data: growth } = useLive<Growth>(q, [q]);
   const pregnancy = child.status === 'pregnancy';
 
   return (
     <>
-      <UpcomingFor group={group} link={{ childId: child.id }} emoji={pregnancy ? '🩺' : '💉'} label={pregnancy ? 'Citas y ecografías' : 'Citas, revisiones y vacunas'} />
-      {!pregnancy && (
+      <UpcomingFor visibleIn={ctx.visibleIn} defaultGid={ctx.viewGid} link={{ childId: child.id }} emoji={pregnancy ? '🩺' : '💉'} label={pregnancy ? 'Citas y ecografías' : 'Citas, revisiones y vacunas'} />
+      {!pregnancy && h.read && (
         <>
-          <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} />
-          <button type="button" className="btn secondary" onClick={() => setAddMed(true)}><Icon name="plus" size={18} /> Añadir medicación</button>
+          <MedsDue group={group} base={`groups/${group.id}/children/${child.id}`} readOnly={!h.write} />
+          {h.write && <button type="button" className="btn secondary" onClick={() => setAddMed(true)}><Icon name="plus" size={18} /> Añadir medicación</button>}
           <section className="stack">
             <div className="row between">
               <h2>Peso y altura</h2>
-              <button type="button" className="btn small secondary" onClick={() => setAddGrowth(true)}>Añadir</button>
+              {h.write && <button type="button" className="btn small secondary" onClick={() => setAddGrowth(true)}>Añadir</button>}
             </div>
-            {growth.length === 0 ? <p className="empty tile">Sin medidas todavía</p> : <GrowthList list={growth} base={`groups/${group.id}/children/${child.id}`} />}
+            {growth.length === 0 ? <p className="empty tile">Sin medidas todavía</p> : <GrowthList list={growth} base={`groups/${group.id}/children/${child.id}`} readOnly={!h.write} />}
           </section>
         </>
       )}
@@ -296,53 +333,76 @@ function Health({ group, child }: { group: Group; child: Child & { id: string } 
 
 // ---------- Info ----------
 
-function Info({ group, child }: { group: Group; child: Child & { id: string } }) {
+function Info({ group, child, ctx, homeGroup }: { group: Group; child: Child & { id: string }; ctx: Ctx; homeGroup?: Group }) {
   const toast = useToast();
-  const [f, setF] = useState({
-    name: child.name,
-    dueDate: child.dueDate ?? '',
-    birthDate: child.birthDate ?? '',
-    allergies: child.allergies ?? '',
-    bloodType: child.bloodType ?? '',
-    pediatrician: child.pediatrician ?? '',
-    school: child.school ?? '',
-    clothesSize: child.clothesSize ?? '',
-    shoeSize: child.shoeSize ?? '',
-  });
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const nav = useNavigate();
+  const base = `groups/${group.id}/children/${child.id}`;
+  const info = ctx.can.info;
+  const { data: details, loading } = useDetails(info.read ? base : null, child, 'children');
   const pregnancy = child.status === 'pregnancy';
-  async function save() {
-    await updateDoc(doc(db, 'groups', group.id, 'children', child.id), { ...f, name: f.name.trim() || child.name, dueDate: f.dueDate || null, birthDate: f.birthDate || null });
-    toast({ text: 'Ficha guardada' });
-  }
-  async function remove() {
-    if (!confirm(`¿Eliminar la ficha de ${child.name}? Se perderán sus registros.`)) return;
-    await deleteDoc(doc(db, 'groups', group.id, 'children', child.id));
-  }
+  if (info.read && loading) return null;
   return (
     <>
       {!pregnancy && child.birthDate && <p className="muted">{age(child.birthDate)}</p>}
-      {!pregnancy && <Tracking group={group} child={child} />}
-      <label className="field">Nombre<input className="input" value={f.name} onChange={set('name')} /></label>
-      {pregnancy ? (
-        <label className="field">Fecha prevista de parto<input type="date" className="input" value={f.dueDate} onChange={set('dueDate')} /></label>
-      ) : (
-        <label className="field">Fecha de nacimiento<input type="date" className="input" value={f.birthDate} onChange={set('birthDate')} /></label>
+      {!pregnancy && ctx.full && <Tracking group={group} child={child} />}
+      <InfoForm key={JSON.stringify(details)} child={child} details={details} showDetails={info.read} canEditMain={ctx.full} canEditDetails={info.write} onSave={async (main, det) => {
+        if (ctx.full) await updateDoc(doc(db, base), { ...main, name: main.name.trim() || child.name, dueDate: main.dueDate || null, birthDate: main.birthDate || null });
+        if (info.write) await saveDetails(base, 'children', det);
+        toast({ text: 'Ficha guardada' });
+      }} />
+      {ctx.full && homeGroup && <ShareSection kind="children" home={homeGroup} id={child.id} name={child.name} shares={child.shares} />}
+      {ctx.full && (
+        <button type="button" className="btn danger" onClick={async () => {
+          if (!confirm(`¿Eliminar la ficha de ${child.name}? Se perderán sus registros.`)) return;
+          for (const gid of Object.keys(child.shares ?? {})) await setShare('children', homeGroup!, child.id, child.shares, { id: gid, memberIds: [] }, null).catch(() => {});
+          await deleteDoc(doc(db, base));
+          nav(`/g/${ctx.viewGid}/hijos`);
+        }}>Eliminar ficha</button>
       )}
-      <label className="field">Alergias<input className="input" value={f.allergies} onChange={set('allergies')} placeholder="Ninguna conocida" /></label>
-      <label className="field">Grupo sanguíneo<input className="input" value={f.bloodType} onChange={set('bloodType')} placeholder="Ej. A+" /></label>
-      <label className="field">{pregnancy ? 'Matrona / ginecóloga' : 'Pediatra'}<input className="input" value={f.pediatrician} onChange={set('pediatrician')} placeholder="Nombre y teléfono" /></label>
-      {!pregnancy && (
+    </>
+  );
+}
+
+function InfoForm({ child, details, showDetails, canEditMain, canEditDetails, onSave }: { child: Child; details: Record<string, string>; showDetails: boolean; canEditMain: boolean; canEditDetails: boolean; onSave: (main: { name: string; dueDate: string; birthDate: string }, det: Record<string, string>) => Promise<void> }) {
+  const [main, setMain] = useState({ name: child.name, dueDate: child.dueDate ?? '', birthDate: child.birthDate ?? '' });
+  const [d, setD] = useState({
+    allergies: details.allergies ?? '',
+    bloodType: details.bloodType ?? '',
+    pediatrician: details.pediatrician ?? '',
+    school: details.school ?? '',
+    clothesSize: details.clothesSize ?? '',
+    shoeSize: details.shoeSize ?? '',
+  });
+  const setM = (k: keyof typeof main) => (e: React.ChangeEvent<HTMLInputElement>) => setMain({ ...main, [k]: e.target.value });
+  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
+  const pregnancy = child.status === 'pregnancy';
+  const ro = !canEditDetails;
+  return (
+    <>
+      <label className="field">Nombre<input className="input" value={main.name} onChange={setM('name')} readOnly={!canEditMain} /></label>
+      {pregnancy ? (
+        <label className="field">Fecha prevista de parto<input type="date" className="input" value={main.dueDate} onChange={setM('dueDate')} readOnly={!canEditMain} /></label>
+      ) : (
+        <label className="field">Fecha de nacimiento<input type="date" className="input" value={main.birthDate} onChange={setM('birthDate')} readOnly={!canEditMain} /></label>
+      )}
+      {showDetails && (
         <>
-          <label className="field">Colegio o guardería<input className="input" value={f.school} onChange={set('school')} placeholder="Nombre y teléfono" /></label>
-          <div className="row">
-            <label className="field grow">Talla de ropa<input className="input" value={f.clothesSize} onChange={set('clothesSize')} /></label>
-            <label className="field grow">Pie<input className="input" value={f.shoeSize} onChange={set('shoeSize')} /></label>
-          </div>
+          <label className="field">Alergias<input className="input" value={d.allergies} onChange={set('allergies')} placeholder="Ninguna conocida" readOnly={ro} /></label>
+          <label className="field">Grupo sanguíneo<input className="input" value={d.bloodType} onChange={set('bloodType')} placeholder="Ej. A+" readOnly={ro} /></label>
+          <label className="field">{pregnancy ? 'Matrona / ginecóloga' : 'Pediatra'}<input className="input" value={d.pediatrician} onChange={set('pediatrician')} placeholder="Nombre y teléfono" readOnly={ro} /></label>
+          {!pregnancy && (
+            <>
+              <label className="field">Colegio o guardería<input className="input" value={d.school} onChange={set('school')} placeholder="Nombre y teléfono" readOnly={ro} /></label>
+              <div className="row">
+                <label className="field grow">Talla de ropa<input className="input" value={d.clothesSize} onChange={set('clothesSize')} readOnly={ro} /></label>
+                <label className="field grow">Pie<input className="input" value={d.shoeSize} onChange={set('shoeSize')} readOnly={ro} /></label>
+              </div>
+            </>
+          )}
         </>
       )}
-      <button type="button" className="btn" onClick={save}>Guardar ficha</button>
-      <button type="button" className="btn danger" onClick={remove}>Eliminar ficha</button>
+      {!showDetails && <p className="faint">El resto de la ficha no se comparte con este CrewDesk.</p>}
+      {(canEditMain || canEditDetails) && <button type="button" className="btn" onClick={() => onSave(main, d)}>Guardar ficha</button>}
     </>
   );
 }

@@ -129,7 +129,9 @@ function update(path: string, data: any) {
     let o = next;
     keys.slice(0, -1).forEach((kk) => (o = o[kk] ??= {}));
     const last = keys[keys.length - 1];
-    const r = resolve(o[last], v);
+    // Like Firestore, updateDoc replaces a map field whole (only setDoc merge deep-merges).
+    const plain = v && typeof v === 'object' && !(v instanceof Timestamp) && !Array.isArray(v) && !('__s' in (v as object));
+    const r = resolve(plain ? undefined : o[last], v);
     if (r === undefined) delete o[last];
     else o[last] = r;
   }
@@ -141,6 +143,11 @@ export async function updateDoc(ref: any, data: any) { update(ref.path, data); n
 export async function deleteDoc(ref: any) { store.delete(ref.path); notify(); }
 export async function addDoc(col: any, data: any) { const ref = doc(col); write(ref.path, data, false); notify(); return ref; }
 export async function getDoc(ref: any) { return snap(ref.path, store.get(ref.path)); }
+export async function getDocs(target: any) {
+  const q: Q = target.ref ? target : { ref: target, where: [], order: [] };
+  const docs = run(q);
+  return { docs, empty: docs.length === 0, size: docs.length };
+}
 
 export function writeBatch() {
   const ops: (() => void)[] = [];

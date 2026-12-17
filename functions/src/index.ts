@@ -7,12 +7,13 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { nextReminder, occurrencesBetween, type Recurrence } from '../../src/lib/recurrence';
 import { today } from '../../src/lib/time';
 import { careStatus, daysLate, dueDay, type CareSchedule } from '../../src/lib/cares';
+import { computeAccess, type ProfileKind, type Shares } from '../../src/lib/sharing';
 import { dateToWall, relativeDayText, timeOf } from './text';
 
 initializeApp();
@@ -153,7 +154,47 @@ export const onGroupUpdated = onDocumentUpdated('groups/{gid}', async (event) =>
   if (added.length) {
     await sendTo(added, { title: '¡Ya estás dentro!', body: `Te han aceptado en ${after.emoji ?? ''} ${after.name}`, link: `/g/${event.params.gid}` });
   }
+  const changed = added.length > 0 || before.memberIds.some((u) => !after.memberIds.includes(u));
+  if (changed) await resyncShares(event.params.gid, after.memberIds);
 });
+
+// When a CrewDesk is deleted, what was shared with it stops being shared.
+export const onGroupDeleted = onDocumentDeleted('groups/{gid}', async (event) => {
+  await resyncShares(event.params.gid, null);
+});
+
+// ---------- Children and pets shared between CrewDesks (see src/lib/sharing.ts) ----------
+
+/**
+ * A CrewDesk's members changed (or it was deleted: members = null): update the
+ * permission lists of every child/pet shared with it.
+ */
+async function resyncShares(gid: string, members: string[] | null) {
+  const pointers = await db.collection('groups').doc(gid).collection('shared').get();
+  for (const ptr of pointers.docs) {
+    const { kind, homeGid, profileId } = ptr.data() as { kind: ProfileKind; homeGid: string; profileId: string };
+    const ref = db.collection('groups').doc(homeGid).collection(kind).doc(profileId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      await ptr.ref.delete();
+      continue;
+    }
+    const shares: Shares = { ...((snap.get('shares') as Shares | undefined) ?? {}) };
+    if (!shares[gid]) {
+      await ptr.ref.delete();
+      continue;
+    }
+    if (members) shares[gid] = { ...shares[gid], uids: members };
+    else delete shares[gid];
+    const { access, viewerIds } = computeAccess(kind, shares);
+    await ref.update({ shares, access, viewerIds });
+    if (kind === 'pets') {
+      const cares = await db.collection('groups').doc(homeGid).collection('cares').where('petId', '==', profileId).get();
+      await Promise.all(cares.docs.map((c) => c.ref.update({ viewerIds: access.cares?.read ?? [], editorIds: access.cares?.write ?? [] })));
+    }
+    if (!members) await ptr.ref.delete();
+  }
+}
 
 // ---------- Daily summary (09:00) ----------
 
@@ -178,6 +219,7 @@ interface CareDoc {
   startDay: string;
   lastDoneDay?: string | null;
   lateNotifiedFor?: string | null;
+  viewerIds?: string[];
 }
 
 interface Summary {
@@ -219,12 +261,14 @@ export const dailySummary = onSchedule({ schedule: '0 9 * * *', timeZone: 'Europ
         const care = c.data() as CareDoc;
         const status = careStatus(care, day);
         const label = `${care.emoji ? care.emoji + ' ' : ''}${care.title}${care.petId && petName.has(care.petId) ? ` (${petName.get(care.petId)})` : ''}`;
+        // Members, plus people from CrewDesks the pet is shared with.
+        const targets = [...new Set([...group.memberIds, ...(care.viewerIds ?? [])])];
         if (status === 'today') {
-          for (const uid of group.memberIds) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).cares.push(label);
+          for (const uid of targets) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).cares.push(label);
         } else if (status === 'late' && care.lateNotifiedFor !== dueDay(care)) {
           // Overdue care is notified once, then only shown on the home screen.
           const n = daysLate(care, day);
-          for (const uid of group.memberIds) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).late.push(`⚠️ ${label}: ${n === 1 ? 'tocaba ayer' : `tocaba hace ${n} días`}`);
+          for (const uid of targets) Object.assign(summaryOf(uid), { link: summaryOf(uid).link ?? `/g/${g.id}/mascotas` }).late.push(`⚠️ ${label}: ${n === 1 ? 'tocaba ayer' : `tocaba hace ${n} días`}`);
           await c.ref.update({ lateNotifiedFor: dueDay(care) });
         }
       }
@@ -325,7 +369,9 @@ async function medReminders(now: Timestamp) {
     const [g, child] = await Promise.all([getGroup(gid), childRef.get()]);
     const late = now.toMillis() - med.nextDoseAt.toMillis() > 3 * 3600000;
     if (g && child.exists && !late) {
-      await sendTo(g.memberIds, {
+      // Also people from other CrewDesks it's shared with, if they can see its health.
+      const sharedWith = (child.get('access')?.health?.read as string[] | undefined) ?? [];
+      await sendTo([...g.memberIds, ...sharedWith], {
         title: `💊 Toca ${med.name}`,
         body: `${child.get('name')}${med.dose ? ` · ${med.dose}` : ''}. Pulsa «Dada» en la app al dársela.`,
         link: `/g/${gid}/${childRef.parent.id === 'pets' ? 'mascotas' : 'hijos'}/${childRef.id}`,

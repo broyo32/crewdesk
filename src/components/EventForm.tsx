@@ -4,10 +4,9 @@ import { db } from '../lib/firebase';
 import { describe, truncateBefore, type Freq, type Recurrence } from '../lib/recurrence';
 import { REMIND_OPTIONS } from '../lib/events';
 import { timeOf, WEEKDAYS_SHORT, weekday } from '../lib/time';
-import { useChildren } from '../lib/kids';
-import { usePets } from '../lib/pets';
+import { useProfiles } from '../lib/shared';
 import { EmojiPicker, Icon, Sheet, useToast } from './ui';
-import type { CalEvent, Group } from '../lib/types';
+import type { CalEvent, Child, Group, Pet } from '../lib/types';
 
 type Scope = 'this' | 'following' | 'all';
 
@@ -75,8 +74,9 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, petId, 
   const [link, setLink] = useState(initialLink);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { data: kids } = useChildren(group?.modules.includes('kids') ? gid : undefined);
-  const { data: pets } = usePets(group?.modules.includes('pets') ? gid : undefined);
+  // Own and shared children/pets of the chosen CrewDesk.
+  const { data: kids } = useProfiles<Child>(group, 'children', !!group?.modules.includes('kids'));
+  const { data: pets } = useProfiles<Pet>(group, 'pets', !!group?.modules.includes('pets'));
 
   const freq: Freq | null = repeat === 'none' ? null : repeat === 'custom' ? unit : repeat;
   const recurrence: Recurrence | null = useMemo(() => {

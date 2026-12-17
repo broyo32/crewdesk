@@ -13,8 +13,9 @@ export function FamilyGuide({ title = true }: { title?: boolean }) {
       </ul>
       <h2 style={{ fontSize: 15 }}>Consejos</h2>
       <ul className="guide">
-        <li>Activa <b>Hijos</b> solo aquí y desactívalo en vuestro CrewDesk de pareja, para no tener dos fichas del mismo niño.</li>
-        <li>Lo que sea solo de pareja (vuestros planes, la compra de casa) déjalo en el CrewDesk de pareja.</li>
+        <li><b>Una sola ficha por niño o mascota.</b> No la crees otra vez aquí: compártela desde su CrewDesk.</li>
+        <li><b>¿Hay cosas solo para la pareja?</b> Deja la ficha en vuestro CrewDesk de pareja y, en su Ficha → <b>«Compartir con otros CrewDesks»</b>, elige qué ve la familia (día a día, salud, ficha) y si puede editar o solo ver.</li>
+        <li><b>Crea cada evento donde deba verse:</b> las extraescolares aquí y las citas privadas en el de pareja. Si los vinculas al niño, en su ficha los veréis todos juntos.</li>
         <li>Al crear un evento, usa <b>«Para»</b> si solo afecta a una persona: solo a ella le llega el aviso.</li>
       </ul>
     </div>
@@ -31,7 +32,7 @@ export function AlsoOnHint({ others }: { others: Group[] }) {
   if (!others.length) return null;
   return (
     <span className="faint" style={{ display: 'block', color: 'var(--amber-text)' }}>
-      Ya está activado en {others.map((g) => `${g.emoji} ${g.name}`).join(', ')}: serían datos separados.
+      También activado en {others.map((g) => `${g.emoji} ${g.name}`).join(', ')}. Son datos separados: para no repetir fichas, compártelas desde allí.
     </span>
   );
 }

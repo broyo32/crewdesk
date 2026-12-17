@@ -7,12 +7,14 @@ import { expand, useEventsOf, type Occurrence } from '../lib/events';
 import { addDays, clock, dateToWall, elapsed, relativeDay, shortDay, timeOf, today } from '../lib/time';
 import { BottomNav, Icon, Ring } from '../components/ui';
 import { enablePush, isIOS, pushState, saveToken, type PushState } from '../lib/push';
-import { useChildren, useLastLog, useMeds, useMedsAt, pregnancyWeek, trackedOf } from '../lib/kids';
-import { useCares, usePets } from '../lib/pets';
+import { useLastLog, useMeds, useMedsAt, pregnancyWeek, trackedOf } from '../lib/kids';
+import { useCares, useSharedPetCares } from '../lib/pets';
+import { useProfiles } from '../lib/shared';
+import { rights, type Access, type Part, type ProfileKind } from '../lib/sharing';
 import { CareAttention } from '../components/Cares';
 import { RemindersSection, useReminders } from '../components/Reminders';
 import { careStatus } from '../lib/cares';
-import { TYPE_LABEL, type Child, type Group, type Pet } from '../lib/types';
+import { TYPE_LABEL, type Child, type Group, type InGroup, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
   { to: '/', label: 'Inicio', icon: 'home', end: true },
@@ -166,7 +168,7 @@ function Hero({ uid, groups, now, todays, next, later, kidGroups }: { uid: strin
         <span className="ellipsis" style={{ fontWeight: 800, fontSize: 17 }}>{upcoming ? `${upcoming.event.emoji} ${upcoming.event.title}` : 'Nada a la vista'}</span>
         <span className="label" style={{ marginTop: -6 }}>{upcomingLabel}</span>
       </div>
-      {kidGroups.map((g) => <PregnancyProbe key={g.id} gid={g.id} onFound={setPregnancy} />)}
+      {kidGroups.map((g) => <PregnancyProbe key={g.id} group={g} onFound={setPregnancy} />)}
       {tasks.probes}
       {pregnancy ? (
         <Ring value={(pregnancy.week * 7 + pregnancy.day) / 280}>
@@ -206,7 +208,7 @@ function useTodayTasks(uid: string, groups: Group[], day: string): Tally & { pro
   const sum = Object.entries(tallies).filter(([k]) => keys.has(k.split('|')[0])).reduce((a, [, v]) => ({ pending: a.pending + v.pending, done: a.done + v.done }), remindTally);
   const probes = (
     <>
-      {groups.filter((g) => g.modules.includes('pets')).map((g) => <CareProbe key={`c${g.id}`} gid={g.id} day={day} report={report} />)}
+      {groups.filter((g) => g.modules.includes('pets')).map((g) => <CareProbe key={`c${g.id}`} group={g} day={day} report={report} />)}
       {groups.filter((g) => g.modules.includes('kids') || g.modules.includes('pets')).map((g) => <MedProbes key={`m${g.id}`} group={g} day={day} report={report} />)}
     </>
   );
@@ -215,8 +217,13 @@ function useTodayTasks(uid: string, groups: Group[], day: string): Tally & { pro
 
 type Report = (key: string, v: Tally) => void;
 
-function CareProbe({ gid, day, report }: { gid: string; day: string; report: Report }) {
-  const { data: cares } = useCares(gid);
+function CareProbe({ group, day, report }: { group: Group; day: string; report: Report }) {
+  const gid = group.id;
+  const { user } = useAuth();
+  const { groups } = useGroups();
+  const own = useCares(gid).data;
+  const sharedPets = useHomeProfiles<Pet>(group, 'pets', true).filter((p) => p.home !== gid);
+  const cares = [...own, ...useSharedPetCares(user!.uid, sharedPets, groups.map((g) => g.id))];
   const pending = cares.filter((c) => careStatus(c, day) !== 'ok').length;
   const done = cares.filter((c) => c.lastDoneDay === day).length;
   useEffect(() => report(`cares:${gid}`, { pending, done }), [gid, pending, done, report]);
@@ -224,11 +231,12 @@ function CareProbe({ gid, day, report }: { gid: string; day: string; report: Rep
 }
 
 function MedProbes({ group, day, report }: { group: Group; day: string; report: Report }) {
-  const { data: kids } = useChildren(group.modules.includes('kids') ? group.id : undefined);
-  const { data: pets } = usePets(group.modules.includes('pets') ? group.id : undefined);
+  const can = useCan();
+  const kids = useHomeProfiles<Child>(group, 'children', group.modules.includes('kids'));
+  const pets = useHomeProfiles<Pet>(group, 'pets', group.modules.includes('pets'));
   const bases = [
-    ...kids.filter((k) => k.status === 'born').map((k) => `groups/${group.id}/children/${k.id}`),
-    ...pets.map((p) => `groups/${group.id}/pets/${p.id}`),
+    ...kids.filter((k) => k.status === 'born' && can(k, 'health').read).map((k) => `groups/${k.home}/children/${k.id}`),
+    ...pets.filter((p) => can(p, 'health').read).map((p) => `groups/${p.home}/pets/${p.id}`),
   ];
   return <>{bases.map((b) => <MedProbe key={b} gid={group.id} base={b} day={day} report={report} />)}</>;
 }
@@ -242,8 +250,8 @@ function MedProbe({ gid, base, day, report }: { gid: string; base: string; day: 
   return null;
 }
 
-function PregnancyProbe({ gid, onFound }: { gid: string; onFound: (w: { week: number; day: number } | null) => void }) {
-  const { data } = useChildren(gid);
+function PregnancyProbe({ group, onFound }: { group: Group; onFound: (w: { week: number; day: number } | null) => void }) {
+  const data = useHomeProfiles<Child>(group, 'children', true);
   const key = data.find((c) => c.status === 'pregnancy' && c.dueDate)?.dueDate ?? '';
   useEffect(() => {
     if (key) onFound(pregnancyWeek(key));
@@ -273,16 +281,17 @@ function TodayRow({ occ, groups, now }: { occ: Occurrence; groups: Group[]; now:
 }
 
 function KidsToday({ group }: { group: Group }) {
-  const { data: kids } = useChildren(group.id);
-  return <>{kids.filter((k) => k.status === 'born' && trackedOf(k).feed).map((k) => <BabyRow key={k.id} gid={group.id} child={k} />)}</>;
+  const can = useCan();
+  const kids = useHomeProfiles<Child>(group, 'children', true);
+  return <>{kids.filter((k) => k.status === 'born' && trackedOf(k).feed && can(k, 'daily').read).map((k) => <BabyRow key={k.home + k.id} group={group} child={k} />)}</>;
 }
 
-function BabyRow({ gid, child }: { gid: string; child: Child }) {
+function BabyRow({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
-  const feed = useLastLog(gid, child.id, 'feed');
+  const feed = useLastLog(child.home, child.id, 'feed');
   const hours = feed ? (now.getTime() - feed.start.toDate().getTime()) / 3600000 : null;
   return (
-    <Link to={`/g/${gid}/hijos/${child.id}`} className="event-row">
+    <Link to={profileLink(group, 'hijos', child)} className="event-row">
       <span className="em">🍼</span>
       <span className="grow" style={{ minWidth: 0 }}>
         <span className="item-title ellipsis">{child.name}</span>
@@ -296,6 +305,26 @@ function BabyRow({ gid, child }: { gid: string; child: Child }) {
   );
 }
 
+
+// ---------- Children and pets seen from a CrewDesk (own + shared, without repeats) ----------
+
+/** Own profiles plus shared ones whose home I'm not in (those already show under their home). */
+function useHomeProfiles<T>(group: Group, kind: ProfileKind, enabled: boolean): InGroup<T>[] {
+  const { groups } = useGroups();
+  const { data } = useProfiles<T>(group, kind, enabled);
+  const mine = new Set(groups.map((g) => g.id));
+  return data.filter((p) => p.home === group.id || !mine.has(p.home));
+}
+
+function useCan() {
+  const { user } = useAuth();
+  const { groups } = useGroups();
+  return (p: { home: string; access?: Access }, part: Part) => rights(p.access, part, user!.uid, groups.some((g) => g.id === p.home));
+}
+
+const profileLink = (group: Group, section: 'hijos' | 'mascotas', p: { id: string; home: string }) =>
+  `/g/${group.id}/${section}/${p.id}${p.home !== group.id ? `?casa=${p.home}` : ''}`;
+
 // ---------- Needs attention ----------
 
 function Attention({ uid, groups }: { uid: string; groups: Group[] }) {
@@ -305,7 +334,7 @@ function Attention({ uid, groups }: { uid: string; groups: Group[] }) {
       <div className="list white">
         <PushRow uid={uid} />
         {groups.filter((g) => g.adminIds.includes(uid)).map((g) => <JoinRows key={g.id} group={g} />)}
-        {groups.filter((g) => g.modules.includes('kids')).map((g) => <MedRows key={g.id} gid={g.id} />)}
+        {groups.filter((g) => g.modules.includes('kids')).map((g) => <MedRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('pets')).map((g) => <PetRows key={g.id} group={g} />)}
       </div>
     </section>
@@ -331,19 +360,23 @@ function JoinRows({ group }: { group: Group }) {
 }
 
 function PetRows({ group }: { group: Group }) {
-  const { data: pets } = usePets(group.id);
-  const { data: cares } = useCares(group.id);
+  const { user } = useAuth();
+  const { groups } = useGroups();
+  const can = useCan();
+  const pets = useHomeProfiles<Pet>(group, 'pets', true);
+  const own = useCares(group.id).data.map((c) => ({ ...c, home: group.id }));
+  const shared = useSharedPetCares(user!.uid, pets.filter((p) => p.home !== group.id), groups.map((g) => g.id));
   return (
     <>
-      <CareAttention group={group} cares={cares} pets={pets} />
-      {pets.map((p) => <PetMeds key={p.id} gid={group.id} pet={p} />)}
+      <CareAttention group={group} cares={[...own, ...shared]} pets={pets} canMark={(c) => { const p = pets.find((x) => x.id === c.petId && x.home === c.home); return c.home === group.id || (p ? can(p, 'cares').write : false); }} />
+      {pets.filter((p) => can(p, 'health').read).map((p) => <PetMeds key={p.home + p.id} group={group} pet={p} />)}
     </>
   );
 }
 
-function PetMeds({ gid, pet }: { gid: string; pet: Pet }) {
+function PetMeds({ group, pet }: { group: Group; pet: InGroup<Pet> }) {
   const now = useNow();
-  const { data: meds } = useMedsAt(`groups/${gid}/pets/${pet.id}`);
+  const { data: meds } = useMedsAt(`groups/${pet.home}/pets/${pet.id}`);
   const due = meds.filter((m) => m.nextDoseAt && m.nextDoseAt.toDate().getTime() - now.getTime() < 2 * 3600000);
   return (
     <>
@@ -356,7 +389,7 @@ function PetMeds({ gid, pet }: { gid: string; pet: Pet }) {
               <span className="item-title ellipsis">{late ? `Toca ${m.name}` : `${m.name} a las ${clock(m.nextDoseAt!.toDate())}`}</span>
               <span className="faint">{pet.emoji} {pet.name}{m.dose ? ` · ${m.dose}` : ''}</span>
             </span>
-            <Link to={`/g/${gid}/mascotas/${pet.id}`} className="btn secondary small">Ver</Link>
+            <Link to={profileLink(group, 'mascotas', pet)} className="btn secondary small">Ver</Link>
           </div>
         );
       })}
@@ -364,14 +397,15 @@ function PetMeds({ gid, pet }: { gid: string; pet: Pet }) {
   );
 }
 
-function MedRows({ gid }: { gid: string }) {
-  const { data: kids } = useChildren(gid);
-  return <>{kids.filter((k) => k.status === 'born').map((k) => <ChildMeds key={k.id} gid={gid} child={k} />)}</>;
+function MedRows({ group }: { group: Group }) {
+  const can = useCan();
+  const kids = useHomeProfiles<Child>(group, 'children', true);
+  return <>{kids.filter((k) => k.status === 'born' && can(k, 'health').read).map((k) => <ChildMeds key={k.home + k.id} group={group} child={k} />)}</>;
 }
 
-function ChildMeds({ gid, child }: { gid: string; child: Child }) {
+function ChildMeds({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
-  const { data: meds } = useMeds(gid, child.id);
+  const { data: meds } = useMeds(child.home, child.id);
   const due = meds.filter((m) => m.nextDoseAt && m.nextDoseAt.toDate().getTime() - now.getTime() < 2 * 3600000);
   return (
     <>
@@ -384,7 +418,7 @@ function ChildMeds({ gid, child }: { gid: string; child: Child }) {
               <span className="item-title ellipsis">{late ? `Toca ${m.name}` : `${m.name} a las ${clock(m.nextDoseAt!.toDate())}`}</span>
               <span className="faint">{child.name}{m.dose ? ` · ${m.dose}` : ''}</span>
             </span>
-            <Link to={`/g/${gid}/hijos/${child.id}`} className="btn secondary small">Ver</Link>
+            <Link to={profileLink(group, 'hijos', child)} className="btn secondary small">Ver</Link>
           </div>
         );
       })}

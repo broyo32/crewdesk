@@ -12,7 +12,7 @@ import type { Care, Group, Pet } from '../lib/types';
 const STATUS_ORDER = { late: 0, today: 1, ok: 2 } as const;
 
 /** Late first, then due today, then the rest by next due day. */
-export function sortCares(cares: Care[], day = today()): Care[] {
+export function sortCares<T extends Care>(cares: T[], day = today()): T[] {
   return [...cares].sort((a, b) => {
     const sa = STATUS_ORDER[careStatus(a, day)];
     const sb = STATUS_ORDER[careStatus(b, day)];
@@ -24,12 +24,12 @@ function doneText(care: Care, group: Group, uid: string, day: string): string {
   if (!care.lastDoneDay) return 'Sin hacer todavía';
   const ago = diffDays(day, care.lastDoneDay);
   const when = ago === 0 ? 'hoy' : ago === 1 ? 'ayer' : `hace ${ago} días`;
-  const who = care.lastDoneBy === uid ? 'tú' : group.memberNames?.[care.lastDoneBy ?? ''] ?? '';
+  const who = care.lastDoneBy === uid ? 'tú' : group.memberNames?.[care.lastDoneBy ?? ''] ?? care.lastDoneByName ?? '';
   return `Hecho ${when}${who ? ` · ${who}` : ''}`;
 }
 
-export function CareRow({ group, care, pet, showPet = true, onEdit }: { group: Group; care: Care; pet?: Pet; showPet?: boolean; onEdit?: () => void }) {
-  const { user } = useAuth();
+export function CareRow({ group, care, pet, showPet = true, onEdit, readOnly = false }: { group: Group; care: Care; pet?: Pet; showPet?: boolean; onEdit?: () => void; readOnly?: boolean }) {
+  const { user, profile } = useAuth();
   const toast = useToast();
   const day = today();
   const status = careStatus(care, day);
@@ -37,8 +37,8 @@ export function CareRow({ group, care, pet, showPet = true, onEdit }: { group: G
   const ref = doc(db, 'groups', group.id, 'cares', care.id);
 
   async function done() {
-    const prev = { lastDoneDay: care.lastDoneDay ?? null, lastDoneAt: care.lastDoneAt ?? null, lastDoneBy: care.lastDoneBy ?? null, lateNotifiedFor: care.lateNotifiedFor ?? null };
-    await updateDoc(ref, { lastDoneDay: day, lastDoneAt: Timestamp.now(), lastDoneBy: user!.uid, lateNotifiedFor: null });
+    const prev = { lastDoneDay: care.lastDoneDay ?? null, lastDoneAt: care.lastDoneAt ?? null, lastDoneBy: care.lastDoneBy ?? null, lastDoneByName: care.lastDoneByName ?? null, lateNotifiedFor: care.lateNotifiedFor ?? null };
+    await updateDoc(ref, { lastDoneDay: day, lastDoneAt: Timestamp.now(), lastDoneBy: user!.uid, lastDoneByName: profile?.name ?? '', lateNotifiedFor: null });
     toast({ text: `${care.title}: hecho`, action: { label: 'Deshacer', run: () => updateDoc(ref, prev) } });
   }
 
@@ -61,7 +61,7 @@ export function CareRow({ group, care, pet, showPet = true, onEdit }: { group: G
       </button>
       <span className="right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
         {pill}
-        <button type="button" className={`btn small ${status === 'ok' ? 'secondary' : ''}`} onClick={done}>Hecho</button>
+        {!readOnly && <button type="button" className={`btn small ${status === 'ok' ? 'secondary' : ''}`} onClick={done}>Hecho</button>}
       </span>
     </div>
   );
@@ -81,7 +81,9 @@ export function CareSheet({ group, pets, care, petId, onClose }: { group: Group;
 
   async function save() {
     if (!title.trim()) return;
-    const data = { title: title.trim(), emoji, petId: forPet || null, schedule };
+    // A shared pet's care carries who outside this CrewDesk may see / mark it.
+    const pet = pets.find((p) => p.id === forPet);
+    const data = { title: title.trim(), emoji, petId: forPet || null, schedule, viewerIds: pet?.access?.cares?.read ?? [], editorIds: pet?.access?.cares?.write ?? [] };
     if (care) await updateDoc(doc(db, 'groups', group.id, 'cares', care.id), data);
     else await addDoc(collection(db, 'groups', group.id, 'cares'), { ...data, startDay: today(), lastDoneDay: null, lastDoneAt: null, lastDoneBy: null, lateNotifiedFor: null, createdBy: user!.uid, createdAt: serverTimestamp() });
     onClose();
@@ -145,8 +147,8 @@ export function CareSheet({ group, pets, care, petId, onClose }: { group: Group;
 }
 
 /** Home "Necesita atención": care tasks due today or late in one group. */
-export function CareAttention({ group, cares, pets }: { group: Group; cares: Care[]; pets: Pet[] }) {
-  const { user } = useAuth();
+export function CareAttention({ group, cares, pets, canMark }: { group: Group; cares: (Care & { home?: string })[]; pets: (Pet & { home?: string })[]; canMark?: (c: Care & { home: string }) => boolean }) {
+  const { user, profile } = useAuth();
   const toast = useToast();
   const day = today();
   const due = sortCares(cares.filter((c) => careStatus(c, day) !== 'ok'), day);
@@ -154,22 +156,24 @@ export function CareAttention({ group, cares, pets }: { group: Group; cares: Car
     <>
       {due.map((c) => {
         const late = careStatus(c, day) === 'late';
-        const pet = pets.find((p) => p.id === c.petId);
-        const ref = doc(db, 'groups', group.id, 'cares', c.id);
+        const home = c.home ?? group.id;
+        const pet = pets.find((p) => p.id === c.petId && (p.home ?? group.id) === home);
+        const ref = doc(db, 'groups', home, 'cares', c.id);
+        const writable = canMark ? canMark({ ...c, home }) : true;
         const done = async () => {
-          const prev = { lastDoneDay: c.lastDoneDay ?? null, lastDoneAt: c.lastDoneAt ?? null, lastDoneBy: c.lastDoneBy ?? null, lateNotifiedFor: c.lateNotifiedFor ?? null };
-          await updateDoc(ref, { lastDoneDay: day, lastDoneAt: Timestamp.now(), lastDoneBy: user!.uid, lateNotifiedFor: null });
+          const prev = { lastDoneDay: c.lastDoneDay ?? null, lastDoneAt: c.lastDoneAt ?? null, lastDoneBy: c.lastDoneBy ?? null, lastDoneByName: c.lastDoneByName ?? null, lateNotifiedFor: c.lateNotifiedFor ?? null };
+          await updateDoc(ref, { lastDoneDay: day, lastDoneAt: Timestamp.now(), lastDoneBy: user!.uid, lastDoneByName: profile?.name ?? '', lateNotifiedFor: null });
           toast({ text: `${c.title}: hecho`, action: { label: 'Deshacer', run: () => updateDoc(ref, prev) } });
         };
         const ago = diffDays(day, dueDay(c));
         return (
-          <div key={c.id} className="item">
+          <div key={home + c.id} className="item">
             <span className={`icon-tile ${late ? 'red' : 'amber'}`}>{c.emoji || '🐾'}</span>
             <span className="grow" style={{ minWidth: 0 }}>
               <span className="item-title ellipsis">{c.title}</span>
               <span className="faint ellipsis">{pet ? `${pet.emoji} ${pet.name}` : '🏠 Casa'} · {late ? (ago === 1 ? 'tocaba ayer' : `tocaba hace ${ago} días`) : 'toca hoy'}</span>
             </span>
-            <button type="button" className="btn dark small" onClick={done}>Hecho</button>
+            {writable && <button type="button" className="btn dark small" onClick={done}>Hecho</button>}
           </div>
         );
       })}
