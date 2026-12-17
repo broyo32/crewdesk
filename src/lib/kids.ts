@@ -3,7 +3,7 @@ import { collection, limit, orderBy, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { useLive } from './hooks';
 import { diffDays, today } from './time';
-import type { BabyLog, Child, LogType, Medication } from './types';
+import type { BabyLog, Child, LogType, Medication, Tracked } from './types';
 
 export function useChildren(gid: string | undefined) {
   const q = useMemo(() => (gid ? query(collection(db, 'groups', gid, 'children'), orderBy('name')) : null), [gid]);
@@ -58,3 +58,13 @@ export const DEFAULT_CHECKLIST = [
   'Biberones y esterilizador',
   'Vigilabebés',
 ];
+
+export const TRACK_ALL: Tracked = { feed: true, diaper: true, sleep: true };
+export const TRACK_NONE: Tracked = { feed: false, diaper: false, sleep: false };
+
+export const stageOf = (c: Child): 'baby' | 'kid' => c.stage ?? 'baby';
+
+/** Which daily trackers are on for this child. */
+export function trackedOf(c: Child): Tracked {
+  return c.track ?? (stageOf(c) === 'kid' ? TRACK_NONE : TRACK_ALL);
+}
