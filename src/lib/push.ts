@@ -36,7 +36,6 @@ export async function enablePush(uid: string): Promise<PushState> {
 
 /** Refreshes the token silently when permission was already given. */
 export async function saveToken(uid: string): Promise<void> {
-  if (vapidKey === 'PENDING') return;
   const registration = await navigator.serviceWorker.ready;
   const token = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: registration });
   if (!token) return;
