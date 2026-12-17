@@ -15,12 +15,12 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth, useLive, useLiveDoc, useNow } from '../lib/hooks';
-import { useLastLog, useMeds, pregnancyWeek, age } from '../lib/kids';
+import { useLastLog, useMeds, pregnancyWeek, age, stageOf, trackedOf, TRACK_ALL, TRACK_NONE } from '../lib/kids';
 import { expand, useEventsOf } from '../lib/events';
 import { addDays, clock, elapsedShort, relativeDay, shortDay, timeOf, today, wallToDate, dateToWall } from '../lib/time';
 import { DetailHeader, Icon, Ring, Sheet, useToast } from '../components/ui';
 import { EventForm } from '../components/EventForm';
-import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Medication } from '../lib/types';
+import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Medication, Tracked } from '../lib/types';
 
 export function ChildPage() {
   const group = useOutletContext<Group>();
@@ -138,10 +138,13 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
   const diaper = useLastLog(group.id, child.id, 'diaper');
   const sleep = useLastLog(group.id, child.id, 'sleep');
   const sleeping = sleep && !sleep.end;
+  const tr = trackedOf(child);
+  const count = Number(tr.feed) + Number(tr.diaper) + Number(tr.sleep);
   const [sheet, setSheet] = useState<LogType | null>(null);
   const since = useMemo(() => Timestamp.fromDate(wallToDate(`${addDays(today(), -1)}T00:00`)), []);
   const q = useMemo(() => query(collection(db, 'groups', group.id, 'children', child.id, 'logs'), where('start', '>=', since), orderBy('start', 'desc'), limit(60)), [group.id, child.id, since]);
   const { data: logs } = useLive<BabyLog>(q, [q]);
+  const shown = logs.filter((l) => tr[l.type]);
   const name = (uid: string) => (uid === user!.uid ? 'tú' : group.memberNames?.[uid] ?? '');
   const logsRef = collection(db, 'groups', group.id, 'children', child.id, 'logs');
 
@@ -158,36 +161,49 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
 
   return (
     <>
-      <div className="stat-grid">
+      {count > 0 && (
+      <div className="stat-grid" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+        {tr.feed && (
         <div className="stat">
           <span className="faint">🍼 Toma</span>
           <span className="big">{feed ? elapsedShort(feed.start.toDate(), now) : '—'}</span>
           <span className="faint ellipsis">{feed ? `${feedText(feed)} · ${name(feed.by)}` : 'sin registrar'}</span>
           <button type="button" className="btn small" onClick={() => setSheet('feed')}>+ Toma</button>
         </div>
+        )}
+        {tr.diaper && (
         <div className="stat">
           <span className="faint">🧷 Pañal</span>
           <span className="big">{diaper ? elapsedShort(diaper.start.toDate(), now) : '—'}</span>
           <span className="faint ellipsis">{diaper ? `${diaperText(diaper)} · ${name(diaper.by)}` : 'sin registrar'}</span>
           <button type="button" className="btn small" onClick={() => setSheet('diaper')}>+ Pañal</button>
         </div>
+        )}
+        {tr.sleep && (
         <div className={`stat ${sleeping ? 'live' : ''}`}>
           <span className="faint">🌙 Sueño</span>
           <span className="big">{sleeping ? elapsedShort(sleep!.start.toDate(), now) : sleep?.end ? elapsedShort(sleep.end.toDate(), now) : '—'}</span>
           <span className="faint ellipsis">{sleeping ? 'durmiendo' : sleep?.end ? 'despierto' : 'sin registrar'}</span>
           <button type="button" className={`btn small ${sleeping ? 'secondary' : ''}`} onClick={toggleSleep}>{sleeping ? 'Despertó' : 'Se durmió'}</button>
         </div>
+        )}
       </div>
+      )}
+
+      {(stageOf(child) === 'kid' || count === 0) && (
+        <UpcomingFor group={group} child={child} emoji="📌" label="Hoy y mañana" days={1} empty="Nada para hoy ni mañana." />
+      )}
 
       <MedsDue group={group} child={child} />
 
+      {count > 0 && (
       <section className="stack">
         <h2>Hoy y ayer</h2>
-        {logs.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="empty tile">Todavía no hay nada apuntado.</p>
         ) : (
           <div className="list">
-            {logs.map((l) => (
+            {shown.map((l) => (
               <div key={l.id} className="event-row" style={{ paddingRight: 6 }}>
                 <span className="em">{l.type === 'feed' ? '🍼' : l.type === 'diaper' ? '🧷' : '🌙'}</span>
                 <span className="grow" style={{ minWidth: 0 }}>
@@ -206,6 +222,7 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
           </div>
         )}
       </section>
+      )}
 
       {sheet && <LogSheet type={sheet} onClose={() => setSheet(null)} onSave={log} />}
     </>
@@ -323,12 +340,12 @@ function Health({ group, child }: { group: Group; child: Child & { id: string } 
   );
 }
 
-function UpcomingFor({ group, child, emoji, label }: { group: Group; child: Child & { id: string }; emoji: string; label: string }) {
+function UpcomingFor({ group, child, emoji, label, days = 365, empty = 'Nada programado. Las citas aparecen también en el calendario.' }: { group: Group; child: Child & { id: string }; emoji: string; label: string; days?: number; empty?: string }) {
   const { user } = useAuth();
   const { events } = useEventsOf([group.id]);
   const [adding, setAdding] = useState(false);
   const t = today();
-  const list = expand(events.filter((e) => e.childId === child.id), t, addDays(t, 365)).slice(0, 6);
+  const list = expand(events.filter((e) => e.childId === child.id), t, addDays(t, days)).slice(0, 6);
   return (
     <section className="stack">
       <div className="row between">
@@ -336,7 +353,7 @@ function UpcomingFor({ group, child, emoji, label }: { group: Group; child: Chil
         <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>Añadir</button>
       </div>
       {list.length === 0 ? (
-        <p className="empty tile">Nada programado. Las citas aparecen también en el calendario.</p>
+        <p className="empty tile">{empty}</p>
       ) : (
         <div className="list">
           {list.map((o) => (
@@ -472,6 +489,7 @@ function Info({ group, child }: { group: Group; child: Child & { id: string } })
   return (
     <>
       {!pregnancy && child.birthDate && <p className="muted">{age(child.birthDate)}</p>}
+      {!pregnancy && <Tracking group={group} child={child} />}
       <label className="field">Nombre<input className="input" value={f.name} onChange={set('name')} /></label>
       {pregnancy ? (
         <label className="field">Fecha prevista de parto<input type="date" className="input" value={f.dueDate} onChange={set('dueDate')} /></label>
@@ -493,5 +511,42 @@ function Info({ group, child }: { group: Group; child: Child & { id: string } })
       <button type="button" className="btn" onClick={save}>Guardar ficha</button>
       <button type="button" className="btn danger" onClick={remove}>Eliminar ficha</button>
     </>
+  );
+}
+
+const TRACK_ROWS: { key: keyof Tracked; label: string }[] = [
+  { key: 'feed', label: '🍼 Tomas (pecho o biberón)' },
+  { key: 'diaper', label: '🧷 Pañales' },
+  { key: 'sleep', label: '🌙 Sueño y siestas' },
+];
+
+/** Baby / kid stage and which daily trackers are shown. Saves on every change. */
+function Tracking({ group, child }: { group: Group; child: Child & { id: string } }) {
+  const toast = useToast();
+  const stage = stageOf(child);
+  const tr = trackedOf(child);
+  const ref = doc(db, 'groups', group.id, 'children', child.id);
+  async function setStage(s: 'baby' | 'kid') {
+    if (s === stage) return;
+    await updateDoc(ref, { stage: s, track: s === 'kid' ? TRACK_NONE : TRACK_ALL });
+    toast({ text: s === 'kid' ? 'Ahora es niño: sin tomas, pañales ni siestas' : 'Ahora es bebé: con tomas, pañales y siestas' });
+  }
+  return (
+    <section className="stack">
+      <h2>Etapa</h2>
+      <div className="seg">
+        <button type="button" className={stage === 'baby' ? 'on' : ''} onClick={() => setStage('baby')}>Bebé</button>
+        <button type="button" className={stage === 'kid' ? 'on' : ''} onClick={() => setStage('kid')}>Niño</button>
+      </div>
+      <p className="faint">Qué apuntáis en «Día a día»:</p>
+      <div className="list">
+        {TRACK_ROWS.map((r) => (
+          <label key={r.key} className="item" style={{ cursor: 'pointer' }}>
+            <span className="grow item-title">{r.label}</span>
+            <input type="checkbox" className="switch" checked={tr[r.key]} onChange={(e) => updateDoc(ref, { stage, track: { ...tr, [r.key]: e.target.checked } })} />
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
