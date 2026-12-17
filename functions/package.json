@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=lib/index.js --external:firebase-admin --external:firebase-functions",
+    "build": "node build.mjs",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
