@@ -17,14 +17,14 @@ export function UnifiedCalendar() {
   return (
     <>
       <main className="screen">
-        <div className="topbar"><h1>Calendario</h1></div>
         {!loading && groups.length === 0 ? (
-          <div className="card stack">
+          <div className="tile stack">
+            <h1>Calendario</h1>
             <p>Primero crea un CrewDesk.</p>
             <Link to="/nuevo" className="btn">Crear CrewDesk</Link>
           </div>
         ) : (
-          <>
+          <CalendarView groups={target} events={shown} fixedGroupId={filter === 'all' ? undefined : filter} title="Calendario">
             {groups.length > 1 && (
               <div className="chips">
                 <button type="button" className={`chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>Todos</button>
@@ -35,8 +35,7 @@ export function UnifiedCalendar() {
                 ))}
               </div>
             )}
-            <CalendarView groups={target} events={shown} fixedGroupId={filter === 'all' ? undefined : filter} />
-          </>
+          </CalendarView>
         )}
       </main>
       <BottomNav items={HOME_NAV} />

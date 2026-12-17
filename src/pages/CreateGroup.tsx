@@ -83,11 +83,11 @@ export function CreateGroup() {
 
   return (
     <main className="screen no-nav">
-      <div className="topbar">
+      <header className="detail-head">
         {step === 1 ? <BackButton to="/" /> : <button type="button" className="icon-btn" aria-label="Atrás" onClick={() => setStep(1)}><Icon name="back" /></button>}
         <h1>Nuevo CrewDesk</h1>
-        <span className="faint">{step}/2</span>
-      </div>
+        <span className="pill grey" style={{ justifySelf: 'end' }}>{step}/2</span>
+      </header>
 
       {step === 1 ? (
         <>
@@ -130,13 +130,13 @@ export function CreateGroup() {
             <div className="list">
               {modulesFor(type).map((m) => (
                 <label key={m} className="item" style={{ cursor: 'pointer' }}>
+                  <span className="grow item-title">{MODULE_LABEL[m]}</span>
                   <input
                     type="checkbox"
-                    className="check"
+                    className="switch"
                     checked={modules.includes(m)}
                     onChange={(e) => setModules(e.target.checked ? [...modules, m] : modules.filter((x) => x !== m))}
                   />
-                  <span className="grow">{MODULE_LABEL[m]}</span>
                 </label>
               ))}
             </div>
@@ -176,11 +176,11 @@ function Option({ on, onClick, title, text }: { on: boolean; onClick: () => void
     <button
       type="button"
       onClick={onClick}
-      className="card flat"
+      className="tile"
       aria-pressed={on}
-      style={{ display: 'flex', gap: 12, alignItems: 'center', textAlign: 'left', cursor: 'pointer', borderWidth: 2, borderColor: on ? 'var(--ink)' : 'var(--line)' }}
+      style={{ flexDirection: 'row', gap: 14, alignItems: 'center', textAlign: 'left', cursor: 'pointer', outline: on ? '2px solid var(--navy)' : 'none', background: on ? 'var(--cyan-soft)' : 'var(--tile)' }}
     >
-      <span style={{ width: 24, height: 24, borderRadius: 7, flex: 'none', display: 'grid', placeItems: 'center', background: on ? 'var(--ink)' : 'transparent', border: on ? 0 : '2px solid var(--line)', color: 'var(--bg)' }}>
+      <span style={{ width: 24, height: 24, borderRadius: '50%', flex: 'none', display: 'grid', placeItems: 'center', background: on ? 'var(--navy)' : 'transparent', border: on ? 0 : '2px solid var(--ink-3)', color: '#fff' }}>
         {on && <Icon name="check" size={16} stroke={3} />}
       </span>
       <span className="grow">

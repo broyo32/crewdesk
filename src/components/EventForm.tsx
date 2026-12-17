@@ -153,7 +153,7 @@ export function EventForm({ groups, uid, groupId, day, editing, childId, onClose
       <div className="list">
         <label className="item" style={{ cursor: 'pointer' }}>
           <span className="grow">Todo el día</span>
-          <input type="checkbox" className="check" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+          <input type="checkbox" className="switch" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
         </label>
         <div className="item">
           <span className="grow">Fecha</span>

@@ -18,7 +18,7 @@ import { useAuth, useLive, useLiveDoc, useNow } from '../lib/hooks';
 import { useLastLog, useMeds, pregnancyWeek, age } from '../lib/kids';
 import { expand, useEventsOf } from '../lib/events';
 import { addDays, clock, elapsedShort, relativeDay, shortDay, timeOf, today, wallToDate, dateToWall } from '../lib/time';
-import { BackButton, Icon, Sheet, useToast } from '../components/ui';
+import { DetailHeader, Icon, Ring, Sheet, useToast } from '../components/ui';
 import { EventForm } from '../components/EventForm';
 import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Medication } from '../lib/types';
 
@@ -33,10 +33,7 @@ export function ChildPage() {
 
   return (
     <main className="screen">
-      <div className="topbar">
-        <BackButton to={`/g/${group.id}/hijos`} />
-        <h1 className="ellipsis">{pregnancy ? '🤰' : '👶'} {child.name}</h1>
-      </div>
+      <DetailHeader title={`${pregnancy ? '🤰' : '👶'} ${child.name}`} back={`/g/${group.id}/hijos`} />
       <div className="seg">
         <button type="button" className={tab === 'main' ? 'on' : ''} onClick={() => setTab('main')}>{pregnancy ? 'Embarazo' : 'Día a día'}</button>
         <button type="button" className={tab === 'health' ? 'on' : ''} onClick={() => setTab('health')}>{pregnancy ? 'Citas' : 'Salud'}</button>
@@ -62,15 +59,18 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
 
   return (
     <>
-      <div className="card row" style={{ gap: 16 }}>
-        <div className="week-ring" style={{ background: `conic-gradient(var(--accent) ${pct}%, var(--surface-2) 0)` }}>
-          <div><b style={{ fontFamily: 'var(--display)', fontSize: 24 }}>{w.week}</b><br /><span className="faint">sem.</span></div>
+      <div className="hero">
+        <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span className="label">Semana de embarazo</span>
+          <span className="big">{w.week}+{w.day}</span>
+          <span><span className="pill">Trimestre {w.week < 14 ? 1 : w.week < 28 ? 2 : 3}</span></span>
+          <span style={{ flex: 1, minHeight: 8 }} />
+          <span style={{ fontWeight: 800, fontSize: 17 }}>{w.daysLeft > 0 ? `Faltan ${w.daysLeft} días` : '¡Ya es la fecha!'}</span>
+          <span className="label" style={{ marginTop: -6 }}>Fecha prevista: {shortDay(child.dueDate!)}</span>
         </div>
-        <div className="grow stack" style={{ gap: 4 }}>
-          <b>Semana {w.week}+{w.day}</b>
-          <p className="small muted">{w.daysLeft > 0 ? `Faltan ${w.daysLeft} días (${shortDay(child.dueDate!)})` : 'Ha llegado la fecha prevista'}</p>
-          <p className="faint">Trimestre {w.week < 14 ? 1 : w.week < 28 ? 2 : 3}</p>
-        </div>
+        <Ring value={pct / 100}>
+          <div><b style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{Math.round(pct)}%</b><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>completado</span></div>
+        </Ring>
       </div>
       <UpcomingFor group={group} child={child} emoji="🩺" label="Próximas citas" />
 
@@ -80,7 +80,7 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
           {list.map((i) => (
             <div key={i.id} className="shop-item">
               <label>
-                <input type="checkbox" className="check" checked={i.done} onChange={() => updateDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id), { done: !i.done })} />
+                <input type="checkbox" className="round-check" checked={i.done} onChange={() => updateDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id), { done: !i.done })} />
                 <span className="grow" style={{ textDecoration: i.done ? 'line-through' : undefined, color: i.done ? 'var(--ink-3)' : undefined }}>{i.text}</span>
               </label>
               <button type="button" className="icon-btn plain" aria-label={`Eliminar ${i.text}`} style={{ color: 'var(--ink-3)' }} onClick={() => deleteDoc(doc(db, 'groups', group.id, 'children', child.id, 'checklist', i.id))}><Icon name="trash" size={18} /></button>
@@ -97,7 +97,7 @@ function Pregnancy({ group, child }: { group: Group; child: Child & { id: string
           }}
         >
           <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Añadir cosa…" aria-label="Añadir cosa" />
-          <button className="icon-btn" aria-label="Añadir"><Icon name="plus" /></button>
+          <button className="round-add" style={{ width: 50, height: 50, boxShadow: 'none' }} aria-label="Añadir"><Icon name="plus" size={22} stroke={2.4} /></button>
         </form>
       </section>
 
@@ -184,17 +184,23 @@ function Daily({ group, child }: { group: Group; child: Child & { id: string } }
       <section className="stack">
         <h2>Hoy y ayer</h2>
         {logs.length === 0 ? (
-          <p className="empty card flat">Todavía no hay nada apuntado.</p>
+          <p className="empty tile">Todavía no hay nada apuntado.</p>
         ) : (
           <div className="list">
             {logs.map((l) => (
-              <div key={l.id} className="item">
-                <span style={{ width: 46 }} className="faint"><b style={{ color: 'var(--ink)' }}>{clock(l.start.toDate())}</b></span>
-                <span className="grow small">
-                  {l.type === 'feed' ? `🍼 ${feedText(l)}` : l.type === 'diaper' ? `🧷 ${diaperText(l)}` : `🌙 Sueño${l.end ? ` hasta ${clock(l.end.toDate())}` : ' (en curso)'}`}
-                  <span className="faint"> · {relativeDay(dateToWall(l.start.toDate()).slice(0, 10), now)} · {name(l.by)}</span>
+              <div key={l.id} className="event-row" style={{ paddingRight: 6 }}>
+                <span className="em">{l.type === 'feed' ? '🍼' : l.type === 'diaper' ? '🧷' : '🌙'}</span>
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <span className="item-title ellipsis">
+                    {l.type === 'feed' ? feedText(l) : l.type === 'diaper' ? diaperText(l) : `Sueño${l.end ? ` hasta ${clock(l.end.toDate())}` : ''}`}
+                  </span>
+                  <span className="faint">{relativeDay(dateToWall(l.start.toDate()).slice(0, 10), now)} · {name(l.by)}</span>
                 </span>
-                <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)' }} aria-label="Eliminar registro" onClick={() => deleteDoc(doc(logsRef, l.id))}><Icon name="trash" size={18} /></button>
+                <span className="right">
+                  <span className="time">{clock(l.start.toDate())}</span>
+                  {l.type === 'sleep' && !l.end && <span className="pill cyan">En curso</span>}
+                </span>
+                <button type="button" className="icon-btn plain" style={{ color: 'var(--ink-3)', width: 36 }} aria-label="Eliminar registro" onClick={() => deleteDoc(doc(logsRef, l.id))}><Icon name="trash" size={18} /></button>
               </div>
             ))}
           </div>
@@ -307,7 +313,7 @@ function Health({ group, child }: { group: Group; child: Child & { id: string } 
               <h2>Peso y altura</h2>
               <button type="button" className="btn small secondary" onClick={() => setAddGrowth(true)}>Añadir</button>
             </div>
-            {growth.length === 0 ? <p className="empty card flat">Sin medidas todavía</p> : <GrowthList list={growth} group={group} child={child} />}
+            {growth.length === 0 ? <p className="empty tile">Sin medidas todavía</p> : <GrowthList list={growth} group={group} child={child} />}
           </section>
         </>
       )}
@@ -330,7 +336,7 @@ function UpcomingFor({ group, child, emoji, label }: { group: Group; child: Chil
         <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>Añadir</button>
       </div>
       {list.length === 0 ? (
-        <p className="empty card flat">Nada programado. Las citas aparecen también en el calendario.</p>
+        <p className="empty tile">Nada programado. Las citas aparecen también en el calendario.</p>
       ) : (
         <div className="list">
           {list.map((o) => (
@@ -420,7 +426,7 @@ function GrowthList({ list, group, child }: { list: Growth[]; group: Group; chil
   return (
     <>
       {weights.length > 1 && (
-        <div className="card flat">
+        <div className="tile">
           <svg viewBox="0 0 100 40" preserveAspectRatio="none" style={{ width: '100%', height: 80 }} role="img" aria-label="Evolución del peso">
             <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </svg>

@@ -17,7 +17,7 @@ import {
 import { db } from '../lib/firebase';
 import { useAuth, useLive, useLiveDoc } from '../lib/hooks';
 import { guessSection, SECTIONS } from '../lib/sections';
-import { BackButton, Icon, Sheet, useToast } from '../components/ui';
+import { Icon, PageHeader, Sheet, useToast } from '../components/ui';
 import type { Group, ShoppingItem, ShoppingList } from '../lib/types';
 
 const keyOf = (name: string) => name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').slice(0, 60);
@@ -126,11 +126,13 @@ export function Shopping() {
 
   return (
     <main className="screen">
-      <div className="topbar">
-        <BackButton to="/" />
-        <h1>Compra</h1>
-        {group.memberIds.length > 1 && <button type="button" className="btn small" onClick={goShopping}>Voy a comprar</button>}
-      </div>
+      <PageHeader
+        title="Compra"
+        sub={pending.length === 0 ? 'Todo comprado' : `${pending.length} ${pending.length === 1 ? 'producto pendiente' : 'productos pendientes'}`}
+        back="/"
+        backLabel={`${group.emoji} ${group.name}`}
+        action={group.memberIds.length > 1 ? <button type="button" className="btn dark small" style={{ minHeight: 44 }} onClick={goShopping}>🛒 Voy a comprar</button> : undefined}
+      />
 
       <div className="chips">
         {lists.map((l) => (
@@ -144,7 +146,7 @@ export function Shopping() {
       <form onSubmit={submit} style={{ position: 'relative' }}>
         <div className="row">
           <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Añadir producto…" aria-label="Añadir producto" enterKeyHint="done" />
-          <button className="icon-btn" style={{ background: 'var(--accent)', color: 'var(--accent-ink)', border: 0 }} aria-label="Añadir" disabled={!text.trim()}><Icon name="plus" /></button>
+          <button className="round-add" style={{ width: 50, height: 50, boxShadow: 'none' }} aria-label="Añadir" disabled={!text.trim()}><Icon name="plus" size={22} stroke={2.4} /></button>
         </div>
         {suggestions.length > 0 && (
           <div className="suggest">
@@ -153,7 +155,7 @@ export function Shopping() {
         )}
       </form>
 
-      {pending.length === 0 && done.length === 0 && <p className="empty">La lista está vacía. Escribe arriba lo que haga falta.</p>}
+      {pending.length === 0 && done.length === 0 && <p className="empty tile">La lista está vacía. Escribe arriba lo que haga falta.</p>}
 
       {bySection.map(({ s, list }) => (
         <section key={s} className="stack">
@@ -187,7 +189,7 @@ function Row({ item, group, onToggle, onDelete, onEdit }: { item: ShoppingItem; 
   return (
     <div className={`shop-item ${item.done ? 'done' : ''}`}>
       <label>
-        <input type="checkbox" className="check" checked={item.done} onChange={() => onToggle(item)} />
+        <input type="checkbox" className="round-check" checked={item.done} onChange={() => onToggle(item)} aria-label={item.done ? `Desmarcar ${item.name}` : `Marcar ${item.name} como comprado`} />
         <span className="grow" style={{ minWidth: 0 }}>
           <span className="name ellipsis" style={{ display: 'block' }}>{item.name}</span>
           {meta && <span className="faint">{meta}</span>}

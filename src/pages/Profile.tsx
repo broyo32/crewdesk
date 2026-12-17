@@ -3,7 +3,7 @@ import { signOut, updateProfile } from 'firebase/auth';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { GROUP_COLORS, useAuth, useGroups } from '../lib/hooks';
-import { BottomNav, Icon, useToast } from '../components/ui';
+import { BottomNav, Icon, PageHeader, useToast } from '../components/ui';
 import { HOME_NAV } from './Home';
 import { enablePush, pushState, type PushState } from '../lib/push';
 
@@ -46,7 +46,7 @@ export function Profile() {
   return (
     <>
       <main className="screen">
-        <div className="topbar"><h1>Perfil</h1></div>
+        <PageHeader title="Perfil" sub={user?.email ?? ''} />
         <label className="field">
           Nombre
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} />
@@ -63,7 +63,7 @@ export function Profile() {
 
         <div className="stack">
           <h2>Avisos</h2>
-          <div className="card flat row">
+          <div className="tile" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Icon name="bell" />
             <div className="grow">
               <b>Notificaciones</b>

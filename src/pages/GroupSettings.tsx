@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth, useLive } from '../lib/hooks';
 import { approve, inviteLink, leave, regenerateInvite, reject } from '../lib/groups';
-import { BackButton, EmojiPicker, Icon, useToast } from '../components/ui';
+import { EmojiPicker, Icon, PageHeader, useToast } from '../components/ui';
 import { MAX_MEMBERS, MODULE_LABEL, modulesFor, TYPE_LABEL, type Group, type ModuleId } from '../lib/types';
 
 export function GroupSettings() {
@@ -60,10 +60,7 @@ export function GroupSettings() {
 
   return (
     <main className="screen">
-      <div className="topbar">
-        <BackButton to="/" />
-        <h1 className="ellipsis">{group.emoji} {group.name}</h1>
-      </div>
+      <PageHeader title="Ajustes" sub={`${group.memberIds.length === 1 ? 'Solo tú' : `${group.memberIds.length} miembros`} · ${TYPE_LABEL[group.type]}`} back="/" backLabel={`${group.emoji} ${group.name}`} />
 
       {params.get('nuevo') && group.memberIds.length === 1 && (
         <div className="banner sage">
@@ -104,7 +101,7 @@ export function GroupSettings() {
       {!full && (
         <section className="stack">
           <h2>Invitar</h2>
-          <div className="card flat stack">
+          <div className="tile">
             <p className="small" style={{ fontFamily: 'ui-monospace, monospace', wordBreak: 'break-all' }}>{link}</p>
             <div className="row">
               <button type="button" className="btn grow" onClick={share}><Icon name="share" size={18} /> Compartir enlace</button>
@@ -140,8 +137,8 @@ export function GroupSettings() {
           <div className="list">
             {modulesFor(group.type).map((m) => (
               <label key={m} className="item" style={{ cursor: 'pointer' }}>
-                <input type="checkbox" className="check" checked={group.modules.includes(m)} onChange={(e) => toggleModule(m, e.target.checked)} />
-                <span className="grow">{MODULE_LABEL[m]}</span>
+                <span className="grow item-title">{MODULE_LABEL[m]}</span>
+                <input type="checkbox" className="switch" checked={group.modules.includes(m)} onChange={(e) => toggleModule(m, e.target.checked)} />
               </label>
             ))}
           </div>

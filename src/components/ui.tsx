@@ -32,6 +32,61 @@ export function Icon({ name, size = 22, stroke = 2 }: { name: keyof typeof PATHS
   );
 }
 
+/** Big title + grey subtitle, optional back link above and action on the right. */
+export function PageHeader({ title, sub, back, backLabel, action }: { title: ReactNode; sub?: ReactNode; back?: string; backLabel?: string; action?: ReactNode }) {
+  return (
+    <>
+      {back && (
+        <div className="crumb">
+          <BackButton to={back} />
+          {backLabel && <span className="label ellipsis">{backLabel}</span>}
+        </div>
+      )}
+      <header className="page-head">
+        <div className="titles">
+          <h1 className="ellipsis">{title}</h1>
+          {sub && <p className="sub">{sub}</p>}
+        </div>
+        {action}
+      </header>
+    </>
+  );
+}
+
+/** Centered title with a round back button, for detail screens. */
+export function DetailHeader({ title, back, action }: { title: ReactNode; back?: string; action?: ReactNode }) {
+  return (
+    <header className="detail-head">
+      <BackButton to={back} />
+      <h1 className="ellipsis">{title}</h1>
+      <span style={{ display: 'flex', justifyContent: 'flex-end' }}>{action}</span>
+    </header>
+  );
+}
+
+export function AddButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button type="button" className="round-add" aria-label={label} onClick={onClick}>
+      <Icon name="plus" size={24} stroke={2.4} />
+    </button>
+  );
+}
+
+/** Progress ring. `value` 0–1. */
+export function Ring({ value, size = 108, track = 'rgba(255,255,255,0.12)', color = 'var(--cyan)', children }: { value: number; size?: number; track?: string; color?: string; children?: ReactNode }) {
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="ring" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r={r} fill="none" stroke={track} strokeWidth="9" />
+        <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${Math.max(0.001, Math.min(1, value)) * c} ${c}`} />
+      </svg>
+      <div className="in">{children}</div>
+    </div>
+  );
+}
+
 export function BackButton({ to }: { to?: string }) {
   const nav = useNavigate();
   return (
@@ -183,9 +238,9 @@ export function BottomNav({ items }: { items: { to: string; label: string; icon:
     <nav className="bottom-nav" aria-label="Secciones">
       <div className="inner">
         {items.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.label} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon name={it.icon} />
-            {it.label}
+            <span className="lbl">{it.label}</span>
           </NavLink>
         ))}
       </div>
@@ -196,7 +251,7 @@ export function BottomNav({ items }: { items: { to: string; label: string; icon:
 export function Spinner() {
   return (
     <div className="splash">
-      <div className="logo">CD</div>
+      <div className="logo">cd</div>
     </div>
   );
 }

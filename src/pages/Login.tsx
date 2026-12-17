@@ -69,8 +69,8 @@ export function Login() {
   return (
     <main className="screen no-nav" style={{ paddingTop: 'calc(48px + var(--safe-top))', gap: 24 }}>
       <div className="stack" style={{ alignItems: 'center', gap: 12 }}>
-        <div className="logo">CD</div>
-        <h1>CrewDesk</h1>
+        <div className="logo">cd</div>
+        <h1 style={{ fontSize: 36 }}>CrewDesk</h1>
         <p className="muted center">Calendario, compra e hijos. Compartidos y sin dramas.</p>
       </div>
 

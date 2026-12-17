@@ -5,12 +5,12 @@ import { expand, REMIND_OPTIONS, type Occurrence } from '../lib/events';
 import { addDays, addMonths, capitalize, longDay, parseDay, today, weekday, WEEKDAYS_SHORT, monthName, timeOf } from '../lib/time';
 import { describe } from '../lib/recurrence';
 import { EventForm, deleteOccurrence } from './EventForm';
-import { Icon, Sheet, useToast } from './ui';
+import { AddButton, Icon, PageHeader, Sheet, useToast } from './ui';
 import type { CalEvent, Group } from '../lib/types';
 
 type Scope = 'this' | 'following' | 'all';
 
-export function CalendarView({ groups, events, fixedGroupId }: { groups: Group[]; events: CalEvent[]; fixedGroupId?: string }) {
+export function CalendarView({ groups, events, fixedGroupId, title, back, backLabel, children }: { groups: Group[]; events: CalEvent[]; fixedGroupId?: string; title: string; back?: string; backLabel?: string; children?: React.ReactNode }) {
   const { user } = useAuth();
   const { groups: allGroups } = useGroups();
   const [params, setParams] = useSearchParams();
@@ -29,10 +29,20 @@ export function CalendarView({ groups, events, fixedGroupId }: { groups: Group[]
   const ofDay = occ.filter((o) => o.day === selected);
   const { m, y } = parseDay(month);
 
+  const weekStart = addDays(t, -weekday(t));
+  const thisWeek = expand(events, weekStart, addDays(weekStart, 6)).length;
   const select = (d: string) => setParams((p) => { p.set('dia', d); return p; }, { replace: true });
 
   return (
     <>
+      <PageHeader
+        title={title}
+        sub={thisWeek === 0 ? 'Nada esta semana' : thisWeek === 1 ? '1 evento esta semana' : `${thisWeek} eventos esta semana`}
+        back={back}
+        backLabel={backLabel}
+        action={<AddButton label="Nuevo evento" onClick={() => setCreating(true)} />}
+      />
+      {children}
       <div className="seg">
         <button type="button" className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>Mes</button>
         <button type="button" className={view === 'agenda' ? 'on' : ''} onClick={() => setView('agenda')}>Próximos</button>
@@ -40,10 +50,10 @@ export function CalendarView({ groups, events, fixedGroupId }: { groups: Group[]
 
       {view === 'month' ? (
         <>
-          <div className="card" style={{ padding: 10 }}>
+          <div className="tile" style={{ padding: 12 }}>
             <div className="row between" style={{ marginBottom: 6 }}>
               <button type="button" className="icon-btn plain" aria-label="Mes anterior" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button>
-              <b style={{ fontFamily: 'var(--display)', fontSize: 18, textTransform: 'capitalize' }}>{monthName(m)} {y}</b>
+              <b style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.02em' }}>{capitalize(monthName(m))} {y}</b>
               <button type="button" className="icon-btn plain" aria-label="Mes siguiente" onClick={() => setMonth(addMonths(month, 1))}><Icon name="chevron" /></button>
             </div>
             <div className="month">
@@ -61,15 +71,13 @@ export function CalendarView({ groups, events, fixedGroupId }: { groups: Group[]
             </div>
           </div>
           <section className="stack">
-            <h2 style={{ textTransform: 'none', fontSize: 15, color: 'var(--ink)', letterSpacing: 0 }}>{capitalize(longDay(selected))}</h2>
-            {ofDay.length === 0 ? <p className="empty card flat">Nada este día</p> : <OccList list={ofDay} groups={allGroups} onOpen={setOpen} />}
+            <h2>{capitalize(longDay(selected))}</h2>
+            {ofDay.length === 0 ? <p className="empty tile">Nada este día</p> : <OccList list={ofDay} groups={allGroups} onOpen={setOpen} />}
           </section>
         </>
       ) : (
         <AgendaList list={agenda} groups={allGroups} onOpen={setOpen} />
       )}
-
-      <button type="button" className="fab" onClick={() => setCreating(true)}><Icon name="plus" /> Evento</button>
 
       {creating && <EventForm groups={groups} uid={user!.uid} groupId={fixedGroupId} day={selected} onClose={() => setCreating(false)} />}
       {editing && <EventForm groups={allGroups} uid={user!.uid} day={selected} editing={editing} onClose={() => setEditing(null)} />}
@@ -91,32 +99,39 @@ export function CalendarView({ groups, events, fixedGroupId }: { groups: Group[]
 function OccList({ list, groups, onOpen }: { list: Occurrence[]; groups: Group[]; onOpen: (o: Occurrence) => void }) {
   return (
     <div className="list">
-      {list.map((o) => (
-        <button key={o.event.id + o.start} type="button" className="event-row" onClick={() => onOpen(o)}>
-          <span className="bar" style={{ background: groupColor(groups, o.event.groupId) }} />
-          <span className="em" aria-hidden="true">{o.event.emoji || '•'}</span>
-          <span className="grow" style={{ minWidth: 0 }}>
-            <b className="ellipsis" style={{ display: 'block' }}>{o.event.title}</b>
-            <span className="faint">
-              {o.event.allDay ? 'Todo el día' : `${timeOf(o.start)}${o.event.endTime ? `–${o.event.endTime}` : ''}`}
-              {o.event.recurrence ? ' · ↻' : ''}
-              {groups.length > 1 ? ` · ${groups.find((g) => g.id === o.event.groupId)?.name ?? ''}` : ''}
+      {list.map((o) => {
+        const e = o.event;
+        return (
+          <button key={e.id + o.start} type="button" className="event-row" onClick={() => onOpen(o)}>
+            <span className="em">
+              {e.emoji || '📌'}
+              {groups.length > 1 && <span className="gdot" style={{ background: groupColor(groups, e.groupId) }} />}
             </span>
-          </span>
-        </button>
-      ))}
+            <span className="grow" style={{ minWidth: 0 }}>
+              <span className="item-title ellipsis">{e.title}</span>
+              <span className="faint ellipsis" style={{ display: 'block' }}>
+                {[e.location, groups.length > 1 ? groups.find((g) => g.id === e.groupId)?.name : null].filter(Boolean).join(' · ') || (e.endTime ? `Hasta las ${e.endTime}` : e.allDay ? 'Todo el día' : '')}
+              </span>
+            </span>
+            <span className="right">
+              <span className="time">{e.allDay ? 'Día' : timeOf(o.start)}</span>
+              {e.recurrence ? <span className="pill cyan">Se repite</span> : e.remindMinutes !== null ? <span className="pill grey">Aviso</span> : null}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 function AgendaList({ list, groups, onOpen }: { list: Occurrence[]; groups: Group[]; onOpen: (o: Occurrence) => void }) {
-  if (!list.length) return <p className="empty card flat">Nada en los próximos dos meses</p>;
+  if (!list.length) return <p className="empty tile">Nada en los próximos dos meses</p>;
   const byDay = list.reduce<Record<string, Occurrence[]>>((acc, o) => ((acc[o.day] ||= []).push(o), acc), {});
   return (
     <>
       {Object.entries(byDay).map(([d, items]) => (
         <section key={d} className="stack">
-          <h2 style={{ textTransform: 'none', fontSize: 15, color: 'var(--ink)', letterSpacing: 0 }}>{capitalize(longDay(d))}</h2>
+          <h2>{capitalize(longDay(d))}</h2>
           <OccList list={items} groups={groups} onOpen={onOpen} />
         </section>
       ))}

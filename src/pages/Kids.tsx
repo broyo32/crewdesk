@@ -3,7 +3,7 @@ import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { addDoc, collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useChildren, pregnancyWeek, age, DEFAULT_CHECKLIST } from '../lib/kids';
-import { BackButton, Icon, Sheet } from '../components/ui';
+import { AddButton, Icon, PageHeader, Sheet } from '../components/ui';
 import { today } from '../lib/time';
 import type { Group } from '../lib/types';
 
@@ -14,15 +14,18 @@ export function Kids() {
 
   return (
     <main className="screen">
-      <div className="topbar">
-        <BackButton to="/" />
-        <h1>Hijos</h1>
-      </div>
+      <PageHeader
+        title="Hijos"
+        sub={kids.length ? `${kids.length} ${kids.length === 1 ? 'ficha' : 'fichas'}` : 'Embarazo y peques'}
+        back="/"
+        backLabel={`${group.emoji} ${group.name}`}
+        action={kids.length > 0 ? <AddButton label="Añadir" onClick={() => setAdding(true)} /> : undefined}
+      />
       {!loading && kids.length === 0 && (
-        <div className="card stack" style={{ alignItems: 'flex-start' }}>
+        <div className="hero" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
           <span style={{ fontSize: 36 }}>👶</span>
-          <h3>Añade a vuestro peque</h3>
-          <p className="muted small">O el embarazo, si aún está en camino: semanas, citas, lista de cosas para el bebé, y después tomas, pañales, sueño y medicación.</p>
+          <span className="mid">Añade a vuestro peque</span>
+          <p style={{ color: 'var(--on-navy-2)', fontSize: 14 }}>O el embarazo, si aún está en camino: semanas, citas, lista de cosas para el bebé, y después tomas, pañales, sueño y medicación.</p>
           <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" /> Añadir</button>
         </div>
       )}
@@ -42,7 +45,6 @@ export function Kids() {
           ))}
         </div>
       )}
-      {kids.length > 0 && <button type="button" className="btn secondary" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Añadir otro</button>}
       {adding && <AddChild group={group} onClose={() => setAdding(false)} />}
     </main>
   );
