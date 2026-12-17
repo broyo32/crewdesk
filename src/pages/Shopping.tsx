@@ -33,6 +33,10 @@ export function Shopping() {
   const current = lists.find((l) => l.id === listId) ?? lists[0];
   const itemsQ = useMemo(() => (current ? query(collection(db, 'groups', group.id, 'items'), where('listId', '==', current.id)) : null), [group.id, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: items } = useLive<ShoppingItem>(itemsQ, [itemsQ]);
+  // Pending items of every list, for the count on each list's tab.
+  const pendingQ = useMemo(() => query(collection(db, 'groups', group.id, 'items'), where('done', '==', false)), [group.id]);
+  const { data: pendingAll } = useLive<ShoppingItem>(pendingQ, [pendingQ]);
+  const pendingOf = (listId: string) => pendingAll.filter((i) => i.listId === listId).length;
   const { data: meta } = useLiveDoc<{ names?: Record<string, { n: string; c: number }> }>(`groups/${group.id}/meta/shopping`);
   const [text, setText] = useState('');
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
@@ -138,6 +142,7 @@ export function Shopping() {
         {lists.map((l) => (
           <button key={l.id} type="button" className={`chip ${current?.id === l.id ? 'on' : ''}`} onClick={() => (current?.id === l.id ? setListSheet('edit') : setListId(l.id))}>
             {l.emoji} {l.name}
+            {pendingOf(l.id) > 0 && <span className="count" aria-label={`${pendingOf(l.id)} pendientes`}>{pendingOf(l.id)}</span>}
           </button>
         ))}
         <button type="button" className="chip" aria-label="Nueva lista" onClick={() => setListSheet('new')}><Icon name="plus" size={16} /></button>

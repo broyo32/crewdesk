@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -10,7 +10,8 @@ import { enablePush, isIOS, pushState, saveToken, type PushState } from '../lib/
 import { useChildren, useLastLog, useMeds, useMedsAt, pregnancyWeek, trackedOf } from '../lib/kids';
 import { useCares, usePets } from '../lib/pets';
 import { CareAttention } from '../components/Cares';
-import { RemindersSection } from '../components/Reminders';
+import { RemindersSection, useReminders } from '../components/Reminders';
+import { careStatus } from '../lib/cares';
 import { TYPE_LABEL, type Child, type Group, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
@@ -74,7 +75,7 @@ export function Home() {
           <Welcome />
         ) : (
           <>
-            <Hero now={now} todays={todays} next={nextToday} kidGroups={kidGroups} />
+            <Hero uid={uid} groups={groups} now={now} todays={todays} next={nextToday} later={twoWeeks.find((o) => o.day > t) ?? null} kidGroups={kidGroups} />
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Link to={shopGroups[0] ? `/g/${shopGroups[0]}/compra` : '/'} className="tile">
@@ -146,12 +147,15 @@ function Welcome() {
   );
 }
 
-function Hero({ now, todays, next, kidGroups }: { now: Date; todays: Occurrence[]; next: Occurrence | null; kidGroups: Group[] }) {
+function Hero({ uid, groups, now, todays, next, later, kidGroups }: { uid: string; groups: Group[]; now: Date; todays: Occurrence[]; next: Occurrence | null; later: Occurrence | null; kidGroups: Group[] }) {
   const t = today(now);
   const [pregnancy, setPregnancy] = useState<{ week: number; day: number } | null>(null);
-  const wall = dateToWall(now);
-  const mins = Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
+  const tasks = useTodayTasks(uid, groups, t);
   const count = todays.length;
+  // What comes next: later today, else the first thing in the coming days.
+  const upcoming = next ?? later;
+  const upcomingLabel = !upcoming ? 'próximas 2 semanas' : next ? 'próximo evento' : `${relativeDay(upcoming.day, now).toLowerCase()}${upcoming.event.allDay ? '' : ` · ${timeOf(upcoming.start)}`}`;
+  const total = tasks.pending + tasks.done;
   return (
     <Link to={`/calendario?dia=${t}`} className="hero">
       <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
@@ -159,21 +163,83 @@ function Hero({ now, todays, next, kidGroups }: { now: Date; todays: Occurrence[
         <span className="big">{count === 0 ? 'Día libre' : count === 1 ? '1 evento' : `${count} eventos`}</span>
         <span><span className="pill">{next ? `Siguiente ${timeOf(next.start)}` : count ? 'Nada más hoy' : 'Sin planes'}</span></span>
         <span style={{ flex: 1, minHeight: 8 }} />
-        <span className="ellipsis" style={{ fontWeight: 800, fontSize: 17 }}>{next ? `${next.event.emoji} ${next.event.title}` : clock(now)}</span>
-        <span className="label" style={{ marginTop: -6 }}>{next ? 'próximo evento' : 'hora actual'}</span>
+        <span className="ellipsis" style={{ fontWeight: 800, fontSize: 17 }}>{upcoming ? `${upcoming.event.emoji} ${upcoming.event.title}` : 'Nada a la vista'}</span>
+        <span className="label" style={{ marginTop: -6 }}>{upcomingLabel}</span>
       </div>
       {kidGroups.map((g) => <PregnancyProbe key={g.id} gid={g.id} onFound={setPregnancy} />)}
+      {tasks.probes}
       {pregnancy ? (
         <Ring value={(pregnancy.week * 7 + pregnancy.day) / 280}>
           <div><b style={{ fontSize: 28, letterSpacing: '-0.03em' }}>{pregnancy.week}</b><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>semanas</span></div>
         </Ring>
       ) : (
-        <Ring value={mins / 1440}>
-          <div><span style={{ fontSize: 24 }}>{mins < 7 * 60 || mins > 21 * 60 ? '🌙' : '☀️'}</span><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>{Math.round((mins / 1440) * 100)}% del día</span></div>
+        <Ring value={total ? tasks.done / total : 1}>
+          {tasks.pending > 0 ? (
+            <div><b style={{ fontSize: 28, letterSpacing: '-0.03em' }}>{tasks.pending}</b><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>{tasks.pending === 1 ? 'pendiente' : 'pendientes'}</span></div>
+          ) : (
+            <div><span style={{ fontSize: 24 }}>✓</span><br /><span style={{ fontSize: 11, color: 'var(--on-navy-2)', fontWeight: 600 }}>{total ? 'todo hecho' : 'nada hoy'}</span></div>
+          )}
         </Ring>
       )}
     </Link>
   );
+}
+
+// ---------- Today's to-dos (for the ring): care tasks, reminders, medication ----------
+
+type Tally = { pending: number; done: number };
+
+/** Counts what is left to do today, and what was already done, across CrewDesks. */
+function useTodayTasks(uid: string, groups: Group[], day: string): Tally & { probes: React.ReactNode } {
+  const [tallies, setTallies] = useState<Record<string, Tally>>({});
+  const report = useCallback((key: string, v: Tally) => {
+    setTallies((all) => (all[key]?.pending === v.pending && all[key]?.done === v.done ? all : { ...all, [key]: v }));
+  }, []);
+  const reminders = useReminders(uid, groups);
+  const end = `${day}T23:59`;
+  const dueToday = reminders.filter((r) => r.at && r.at <= end);
+  const remindTally = {
+    pending: dueToday.filter((r) => !r.done).length,
+    done: dueToday.filter((r) => r.done && r.doneAt && dateToWall(r.doneAt.toDate()).slice(0, 10) === day).length,
+  };
+  const keys = new Set(groups.flatMap((g) => [`cares:${g.id}`, `meds:${g.id}`]));
+  const sum = Object.entries(tallies).filter(([k]) => keys.has(k.split('|')[0])).reduce((a, [, v]) => ({ pending: a.pending + v.pending, done: a.done + v.done }), remindTally);
+  const probes = (
+    <>
+      {groups.filter((g) => g.modules.includes('pets')).map((g) => <CareProbe key={`c${g.id}`} gid={g.id} day={day} report={report} />)}
+      {groups.filter((g) => g.modules.includes('kids') || g.modules.includes('pets')).map((g) => <MedProbes key={`m${g.id}`} group={g} day={day} report={report} />)}
+    </>
+  );
+  return { ...sum, probes };
+}
+
+type Report = (key: string, v: Tally) => void;
+
+function CareProbe({ gid, day, report }: { gid: string; day: string; report: Report }) {
+  const { data: cares } = useCares(gid);
+  const pending = cares.filter((c) => careStatus(c, day) !== 'ok').length;
+  const done = cares.filter((c) => c.lastDoneDay === day).length;
+  useEffect(() => report(`cares:${gid}`, { pending, done }), [gid, pending, done, report]);
+  return null;
+}
+
+function MedProbes({ group, day, report }: { group: Group; day: string; report: Report }) {
+  const { data: kids } = useChildren(group.modules.includes('kids') ? group.id : undefined);
+  const { data: pets } = usePets(group.modules.includes('pets') ? group.id : undefined);
+  const bases = [
+    ...kids.filter((k) => k.status === 'born').map((k) => `groups/${group.id}/children/${k.id}`),
+    ...pets.map((p) => `groups/${group.id}/pets/${p.id}`),
+  ];
+  return <>{bases.map((b) => <MedProbe key={b} gid={group.id} base={b} day={day} report={report} />)}</>;
+}
+
+function MedProbe({ gid, base, day, report }: { gid: string; base: string; day: string; report: Report }) {
+  const { data: meds } = useMedsAt(base);
+  const end = `${day}T23:59`;
+  const pending = meds.filter((m) => m.nextDoseAt && dateToWall(m.nextDoseAt.toDate()) <= end).length;
+  const done = meds.filter((m) => m.lastGivenAt && dateToWall(m.lastGivenAt.toDate()).slice(0, 10) === day).length;
+  useEffect(() => report(`meds:${gid}|${base}`, { pending, done }), [gid, base, pending, done, report]);
+  return null;
 }
 
 function PregnancyProbe({ gid, onFound }: { gid: string; onFound: (w: { week: number; day: number } | null) => void }) {

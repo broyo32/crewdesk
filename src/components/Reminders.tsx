@@ -14,7 +14,7 @@ const SHOW_DONE_MS = 12 * 3600000;
 type Owner = { kind: 'me' } | { kind: 'group'; group: Group };
 export type ReminderItem = Reminder & { owner: Owner; path: string };
 
-function useReminders(uid: string, groups: Group[]): ReminderItem[] {
+export function useReminders(uid: string, groups: Group[]): ReminderItem[] {
   const key = groups.map((g) => g.id).join(',');
   const [byOwner, setByOwner] = useState<Record<string, ReminderItem[]>>({});
   useEffect(() => {

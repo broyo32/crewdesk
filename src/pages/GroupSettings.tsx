@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth, useLive } from '../lib/hooks';
+import { useAuth, useGroups, useLive } from '../lib/hooks';
 import { approve, inviteLink, leave, regenerateInvite, reject } from '../lib/groups';
 import { EmojiPicker, Icon, PageHeader, useToast } from '../components/ui';
+import { AlsoOnHint, alsoOnIn, FamilyGuide } from '../components/FamilyGuide';
 import { NAV_SLOTS, navLayout, sectionsOf } from '../lib/nav';
 import { availableModules, MAX_MEMBERS, MODULE_LABEL, TYPE_LABEL, type Group, type ModuleId } from '../lib/types';
 
 export function GroupSettings() {
   const group = useOutletContext<Group>();
   const { user, profile } = useAuth();
+  const { groups } = useGroups();
   const uid = user!.uid;
   const nav = useNavigate();
   const toast = useToast();
@@ -138,7 +140,10 @@ export function GroupSettings() {
           <div className="list">
             {availableModules(group.type).map((m) => (
               <label key={m} className="item" style={{ cursor: 'pointer' }}>
-                <span className="grow item-title">{MODULE_LABEL[m]}</span>
+                <span className="grow">
+                  <span className="item-title">{MODULE_LABEL[m]}</span>
+                  {group.modules.includes(m) && <AlsoOnHint others={alsoOnIn(groups, m, group.id)} />}
+                </span>
                 <input type="checkbox" className="switch" checked={group.modules.includes(m)} onChange={(e) => toggleModule(m, e.target.checked)} />
               </label>
             ))}
@@ -147,6 +152,13 @@ export function GroupSettings() {
       )}
 
       <NavPicker group={group} uid={uid} pins={profile?.navPins?.[group.id]} />
+
+      {group.type === 'familia' && (
+        <details className="guide-toggle">
+          <summary>Cómo funciona un CrewDesk familiar</summary>
+          <FamilyGuide title={false} />
+        </details>
+      )}
 
       <section className="stack">
         <button type="button" className="btn danger" onClick={doLeave}>Salir de este CrewDesk</button>

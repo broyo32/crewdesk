@@ -6,11 +6,12 @@ import { addDoc, collection, deleteDoc, doc, serverTimestamp, Timestamp, updateD
 import { db } from '../lib/firebase';
 import { useAuth, useNow } from '../lib/hooks';
 import { useMedsAt } from '../lib/kids';
-import { expand, useEventsOf } from '../lib/events';
+import { expand, useEventsOf, type Occurrence } from '../lib/events';
 import { addDays, clock, relativeDay, shortDay, timeOf, today, wallToDate, dateToWall } from '../lib/time';
 import { Icon, Sheet, useToast } from './ui';
 import { EventForm } from './EventForm';
-import type { Group, Growth, Medication } from '../lib/types';
+import { EventDetail, type Scope } from './CalendarView';
+import type { CalEvent, Group, Growth, Medication } from '../lib/types';
 
 export function MedsDue({ group, base }: { group: Group; base: string }) {
   const { data: meds } = useMedsAt(base);
@@ -155,6 +156,8 @@ export function UpcomingFor({ group, link, emoji, label, days = 365, empty = 'Na
   const { user } = useAuth();
   const { events } = useEventsOf([group.id]);
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Occurrence | null>(null);
+  const [editing, setEditing] = useState<{ event: CalEvent; start: string; scope: Scope } | null>(null);
   const t = today();
   const list = expand(events.filter((e) => ('childId' in link ? e.childId === link.childId : e.petId === link.petId)), t, addDays(t, days)).slice(0, 6);
   return (
@@ -168,13 +171,26 @@ export function UpcomingFor({ group, link, emoji, label, days = 365, empty = 'Na
       ) : (
         <div className="list">
           {list.map((o) => (
-            <div key={o.event.id + o.start} className="item">
+            <button key={o.event.id + o.start} type="button" className="item" style={{ width: '100%', border: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }} onClick={() => setOpen(o)}>
               <span className="emoji-badge">{o.event.emoji || emoji}</span>
               <span className="grow"><b>{o.event.title}</b><span className="faint" style={{ display: 'block' }}>{relativeDay(o.day)}{o.event.allDay ? '' : ` · ${timeOf(o.start)}`}{o.event.location ? ` · ${o.event.location}` : ''}</span></span>
-            </div>
+              <Icon name="chevron" size={18} />
+            </button>
           ))}
         </div>
       )}
+      {open && (
+        <EventDetail
+          occ={open}
+          group={group}
+          onClose={() => setOpen(null)}
+          onEdit={(scope) => {
+            setEditing({ event: open.event, start: open.start, scope });
+            setOpen(null);
+          }}
+        />
+      )}
+      {editing && <EventForm groups={[group]} uid={user!.uid} day={editing.start.slice(0, 10)} editing={editing} onClose={() => setEditing(null)} />}
       {adding && <EventForm groups={[group]} uid={user!.uid} groupId={group.id} day={t} {...link} onClose={() => setAdding(false)} />}
     </section>
   );
