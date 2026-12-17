@@ -74,6 +74,16 @@ export interface Child {
   school?: string;
   clothesSize?: string;
   shoeSize?: string;
+  /** Baby or older kid. Missing = baby. */
+  stage?: 'baby' | 'kid';
+  /** What the "Día a día" tab tracks. Missing = everything for a baby, nothing for a kid. */
+  track?: Tracked;
+}
+
+export interface Tracked {
+  feed: boolean;
+  diaper: boolean;
+  sleep: boolean;
 }
 
 export type LogType = 'feed' | 'diaper' | 'sleep';

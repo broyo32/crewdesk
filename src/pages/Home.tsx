@@ -7,7 +7,7 @@ import { expand, useEventsOf, type Occurrence } from '../lib/events';
 import { addDays, clock, dateToWall, elapsed, relativeDay, shortDay, timeOf, today } from '../lib/time';
 import { BottomNav, Icon, Ring } from '../components/ui';
 import { enablePush, isIOS, pushState, saveToken, type PushState } from '../lib/push';
-import { useChildren, useLastLog, useMeds, pregnancyWeek } from '../lib/kids';
+import { useChildren, useLastLog, useMeds, pregnancyWeek, trackedOf } from '../lib/kids';
 import { TYPE_LABEL, type Child, type Group } from '../lib/types';
 
 export const HOME_NAV = [
@@ -203,7 +203,7 @@ function TodayRow({ occ, groups, now }: { occ: Occurrence; groups: Group[]; now:
 
 function KidsToday({ group }: { group: Group }) {
   const { data: kids } = useChildren(group.id);
-  return <>{kids.filter((k) => k.status === 'born').map((k) => <BabyRow key={k.id} gid={group.id} child={k} />)}</>;
+  return <>{kids.filter((k) => k.status === 'born' && trackedOf(k).feed).map((k) => <BabyRow key={k.id} gid={group.id} child={k} />)}</>;
 }
 
 function BabyRow({ gid, child }: { gid: string; child: Child }) {
