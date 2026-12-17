@@ -251,7 +251,7 @@ export function BottomNav({ items }: { items: { to: string; label: string; icon:
 export function Spinner() {
   return (
     <div className="splash">
-      <div className="logo">cd</div>
+      <img src="/brand-logo.png" alt="CrewDesk" width={96} style={{ width: 96, height: 'auto', opacity: 0.9 }} />
     </div>
   );
 }
