@@ -22,6 +22,7 @@ const PATHS: Record<string, string> = {
   repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
   pin: 'M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   paw: 'M12 12c-3 0-5.5 3.5-5.5 5.6 0 1.6 1.3 2.4 2.7 2.4 1.2 0 1.8-.6 2.8-.6s1.6.6 2.8.6c1.4 0 2.7-.8 2.7-2.4 0-2.1-2.5-5.6-5.5-5.6zM5.4 10.5a1.6 2 0 1 0 3.2 0 1.6 2 0 1 0-3.2 0M8.9 6a1.6 2 0 1 0 3.2 0 1.6 2 0 1 0-3.2 0M11.9 6a1.6 2 0 1 0 3.2 0 1.6 2 0 1 0-3.2 0M15.4 10.5a1.6 2 0 1 0 3.2 0 1.6 2 0 1 0-3.2 0',
 };
 
@@ -234,16 +235,22 @@ export function EmojiPicker({ value, onChange, onClose }: { value: string; onCha
 
 // ---------- Bottom nav ----------
 
-export function BottomNav({ items }: { items: { to: string; label: string; icon: string; end?: boolean }[] }) {
+export function BottomNav({ items, more }: { items: { to: string; label: string; icon: string; end?: boolean }[]; more?: { active: boolean; onClick: () => void } }) {
   return (
     <nav className="bottom-nav" aria-label="Secciones">
       <div className="inner">
         {items.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.label} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.label} className={({ isActive }) => (isActive && !more?.active ? 'active' : '')}>
             <Icon name={it.icon} />
             <span className="lbl">{it.label}</span>
           </NavLink>
         ))}
+        {more && (
+          <button type="button" aria-label="Más" aria-haspopup="dialog" className={more.active ? 'active' : ''} onClick={more.onClick}>
+            <Icon name="more" stroke={3.2} />
+            <span className="lbl">Más</span>
+          </button>
+        )}
       </div>
     </nav>
   );
