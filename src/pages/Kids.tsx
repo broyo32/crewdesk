@@ -1,17 +1,34 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { addDoc, collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { pregnancyWeek, age, DEFAULT_CHECKLIST } from '../lib/kids';
 import { useProfiles } from '../lib/shared';
 import { AddButton, Icon, PageHeader, Sheet } from '../components/ui';
-import { today } from '../lib/time';
+import { addDays, dateToWall, relativeDay, timeOf, today } from '../lib/time';
+import { useGroups } from '../lib/hooks';
+import { expand, useEventsOf, type Occurrence } from '../lib/events';
+import { useKidLooks } from '../lib/kidLooks';
+import { defaultEmoji, nextColor, soft } from '../lib/kidLook';
 import type { Child, Group } from '../lib/types';
 
 export function Kids() {
   const group = useOutletContext<Group>();
   const { data: kids, loading } = useProfiles<Child>(group, 'children');
   const [adding, setAdding] = useState(false);
+  const looks = useKidLooks();
+  const { groups } = useGroups();
+  const ids = useMemo(() => groups.map((g) => g.id), [groups]);
+  const { events } = useEventsOf(ids);
+  const t = today();
+  // Next thing on the calendar for each child (two weeks ahead).
+  const next = useMemo(() => {
+    const occ = expand(events.filter((e) => e.childId), t, addDays(t, 14));
+    const now = dateToWall(new Date());
+    const m: Record<string, Occurrence> = {};
+    for (const o of occ) if (o.event.childId && !m[o.event.childId] && (o.event.allDay ? o.day >= t : o.start >= now)) m[o.event.childId] = o;
+    return m;
+  }, [events, t]);
 
   return (
     <main className="screen">
@@ -34,25 +51,30 @@ export function Kids() {
         <div className="list">
           {kids.map((k) => (
             <Link key={k.home + k.id} to={k.home === group.id ? k.id : `${k.id}?casa=${k.home}`} className="item" style={{ textDecoration: 'none' }}>
-              <span className="emoji-badge">{k.status === 'pregnancy' ? '🤰' : '👶'}</span>
-              <span className="grow">
+              <span className="emoji-badge" style={looks[k.id] ? { background: soft(looks[k.id].color, 0.2), boxShadow: `inset 0 0 0 2px ${looks[k.id].color}` } : undefined}>{looks[k.id]?.emoji ?? defaultEmoji(k)}</span>
+              <span className="grow" style={{ minWidth: 0 }}>
                 <b style={{ display: 'block' }}>{k.name}</b>
-                <span className="faint">
+                <span className="faint" style={{ display: 'block' }}>
                   {k.status === 'pregnancy' && k.dueDate ? `Semana ${pregnancyWeek(k.dueDate).week}` : k.birthDate ? age(k.birthDate) : ''}
                   {k.home !== group.id && ` · compartido desde ${k.homeLabel ?? 'otro CrewDesk'}`}
                 </span>
+                {next[k.id] && (
+                  <span className="faint ellipsis" style={{ display: 'block', color: 'var(--ink-2)' }}>
+                    Próximo: {next[k.id].event.emoji} {next[k.id].event.title} · {relativeDay(next[k.id].day).toLowerCase()}{next[k.id].event.allDay ? '' : ` ${timeOf(next[k.id].start)}`}
+                  </span>
+                )}
               </span>
               <Icon name="chevron" size={18} />
             </Link>
           ))}
         </div>
       )}
-      {adding && <AddChild group={group} onClose={() => setAdding(false)} />}
+      {adding && <AddChild group={group} kids={kids.filter((k) => k.home === group.id)} onClose={() => setAdding(false)} />}
     </main>
   );
 }
 
-function AddChild({ group, onClose }: { group: Group; onClose: () => void }) {
+function AddChild({ group, kids, onClose }: { group: Group; kids: (Child & { id: string })[]; onClose: () => void }) {
   const nav = useNavigate();
   const [status, setStatus] = useState<'pregnancy' | 'born'>('pregnancy');
   const [name, setName] = useState('');
@@ -67,6 +89,7 @@ function AddChild({ group, onClose }: { group: Group; onClose: () => void }) {
       status,
       dueDate: status === 'pregnancy' ? date : null,
       birthDate: status === 'born' ? date : null,
+      color: nextColor(kids),
       createdAt: serverTimestamp(),
     });
     if (status === 'pregnancy') {

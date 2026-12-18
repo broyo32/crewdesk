@@ -7,12 +7,15 @@ import { describe } from '../lib/recurrence';
 import { EventForm, deleteOccurrence } from './EventForm';
 import { AddButton, Icon, PageHeader, Sheet, useToast } from './ui';
 import type { CalEvent, Group } from '../lib/types';
+import { KidTag, useKidLooks } from '../lib/kidLooks';
+import { soft } from '../lib/kidLook';
 
 export type Scope = 'this' | 'following' | 'all';
 
 export function CalendarView({ groups, events, fixedGroupId, title, back, backLabel, children }: { groups: Group[]; events: CalEvent[]; fixedGroupId?: string; title: string; back?: string; backLabel?: string; children?: React.ReactNode }) {
   const { user } = useAuth();
   const { groups: allGroups } = useGroups();
+  const kids = useKidLooks();
   const [params, setParams] = useSearchParams();
   const t = today();
   const selected = params.get('dia') || t;
@@ -59,12 +62,13 @@ export function CalendarView({ groups, events, fixedGroupId, title, back, backLa
             <div className="month">
               {WEEKDAYS_SHORT.map((w) => <div key={w} className="wd">{w}</div>)}
               {days.map((d) => {
-                const dots = [...new Set(occ.filter((o) => o.day === d).map((o) => o.event.groupId))];
+                // One dot per child with something that day (in their colour), then one per CrewDesk for the rest.
+                const dots = [...new Set(occ.filter((o) => o.day === d).map((o) => (o.event.childId && kids[o.event.childId] ? kids[o.event.childId].color : groupColor(allGroups, o.event.groupId))))];
                 const cls = [d.slice(0, 7) !== month.slice(0, 7) ? 'out' : '', d === t ? 'today' : '', d === selected ? 'sel' : ''].join(' ');
                 return (
                   <button key={d} type="button" className={cls} onClick={() => select(d)} aria-label={longDay(d)} aria-pressed={d === selected}>
                     <span>{parseDay(d).d}</span>
-                    <span className="dots">{dots.slice(0, 3).map((g) => <span key={g} className="dot" style={{ background: groupColor(allGroups, g) }} />)}</span>
+                    <span className="dots">{dots.slice(0, 3).map((c) => <span key={c} className="dot" style={{ background: c }} />)}</span>
                   </button>
                 );
               })}
@@ -97,19 +101,22 @@ export function CalendarView({ groups, events, fixedGroupId, title, back, backLa
 }
 
 function OccList({ list, groups, onOpen }: { list: Occurrence[]; groups: Group[]; onOpen: (o: Occurrence) => void }) {
+  const kids = useKidLooks();
   return (
     <div className="list">
       {list.map((o) => {
         const e = o.event;
+        const kid = e.childId ? kids[e.childId] : undefined;
         return (
           <button key={e.id + o.start} type="button" className="event-row" onClick={() => onOpen(o)}>
-            <span className="em">
+            <span className={`em ${kid ? 'kid' : ''}`} style={kid ? ({ '--kid': kid.color, background: soft(kid.color) } as React.CSSProperties) : undefined}>
               {e.emoji || '📌'}
               {groups.length > 1 && <span className="gdot" style={{ background: groupColor(groups, e.groupId) }} />}
             </span>
             <span className="grow" style={{ minWidth: 0 }}>
               <span className="item-title ellipsis">{e.title}</span>
               <span className="faint ellipsis" style={{ display: 'block' }}>
+                {kid && <KidTag look={kid} />}
                 {[e.location, groups.length > 1 ? groups.find((g) => g.id === e.groupId)?.name : null].filter(Boolean).join(' · ') || (e.endTime ? `Hasta las ${e.endTime}` : e.allDay ? 'Todo el día' : '')}
               </span>
             </span>

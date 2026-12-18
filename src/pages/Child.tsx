@@ -20,6 +20,9 @@ import { ShareSection } from '../components/Share';
 import { useLastLog, pregnancyWeek, age, stageOf, trackedOf, TRACK_ALL, TRACK_NONE } from '../lib/kids';
 import { addDays, clock, elapsedShort, relativeDay, shortDay, today, wallToDate, dateToWall } from '../lib/time';
 import { DetailHeader, Icon, Ring, Sheet, useToast } from '../components/ui';
+import { WeekSchedule } from '../components/WeekSchedule';
+import { useKidLook } from '../lib/kidLooks';
+import { defaultEmoji, KID_COLORS, KID_EMOJIS } from '../lib/kidLook';
 import { GrowthList, GrowthSheet, MedSheet, MedsDue, UpcomingFor } from '../components/Health';
 import type { BabyLog, Child, ChecklistItem, Group, Growth, LogType, Tracked } from '../lib/types';
 
@@ -43,7 +46,8 @@ export function ChildPage() {
   const homeGid = params.get('casa') || viewGroup.id;
   const homeGroup = groups.find((g) => g.id === homeGid);
   const { data: child, loading } = useLiveDoc<Child>(`groups/${homeGid}/children/${cid}`);
-  const [tab, setTab] = useState<'main' | 'health' | 'info' | null>(null);
+  const [tab, setTab] = useState<'main' | 'week' | 'health' | 'info' | null>(null);
+  const look = useKidLook(cid);
   const back = `/g/${viewGroup.id}/hijos`;
   if (loading) return null;
   if (!child) return <Navigate to={back} replace />;
@@ -62,16 +66,18 @@ export function ChildPage() {
 
   return (
     <main className="screen">
-      <DetailHeader title={`${pregnancy ? '🤰' : '👶'} ${child.name}`} back={back} />
+      <DetailHeader title={`${look?.emoji ?? defaultEmoji(child)} ${child.name}`} back={back} />
       {homeGid !== viewGroup.id && (
         <p className="faint" style={{ textAlign: 'center', marginTop: -8 }}>Compartido desde {homeGroup ? `${homeGroup.emoji} ${homeGroup.name}` : child.homeLabel ?? 'otro CrewDesk'}{!full && !Object.values(ctx.can).some((c) => c.write) ? ' · solo ver' : ''}</p>
       )}
       <div className="seg">
         {ctx.can.daily.read && <button type="button" className={current === 'main' ? 'on' : ''} onClick={() => setTab('main')}>{pregnancy ? 'Embarazo' : 'Día a día'}</button>}
+        {!pregnancy && <button type="button" className={current === 'week' ? 'on' : ''} onClick={() => setTab('week')}>Horario</button>}
         <button type="button" className={current === 'health' ? 'on' : ''} onClick={() => setTab('health')}>{pregnancy ? 'Citas' : 'Salud'}</button>
         <button type="button" className={current === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Ficha</button>
       </div>
       {current === 'main' && ctx.can.daily.read && (pregnancy ? <Pregnancy group={group} child={child} ctx={ctx} /> : <Daily group={group} child={child} ctx={ctx} />)}
+      {current === 'week' && !pregnancy && <WeekSchedule childId={child.id} look={look ?? { id: child.id, name: child.name, emoji: defaultEmoji(child), color: KID_COLORS[0] }} visibleIn={ctx.visibleIn} defaultGid={ctx.viewGid} />}
       {current === 'health' && <Health group={group} child={child} ctx={ctx} />}
       {current === 'info' && <Info group={group} child={child} ctx={ctx} homeGroup={homeGroup} />}
     </main>
@@ -344,6 +350,7 @@ function Info({ group, child, ctx, homeGroup }: { group: Group; child: Child & {
   return (
     <>
       {!pregnancy && child.birthDate && <p className="muted">{age(child.birthDate)}</p>}
+      {ctx.full && <LookPicker group={group} child={child} />}
       {!pregnancy && ctx.full && <Tracking group={group} child={child} />}
       <InfoForm key={JSON.stringify(details)} child={child} details={details} showDetails={info.read} canEditMain={ctx.full} canEditDetails={info.write} onSave={async (main, det) => {
         if (ctx.full) await updateDoc(doc(db, base), { ...main, name: main.name.trim() || child.name, dueDate: main.dueDate || null, birthDate: main.birthDate || null });
@@ -404,6 +411,31 @@ function InfoForm({ child, details, showDetails, canEditMain, canEditDetails, on
       {!showDetails && <p className="faint">El resto de la ficha no se comparte con este CrewDesk.</p>}
       {(canEditMain || canEditDetails) && <button type="button" className="btn" onClick={() => onSave(main, d)}>Guardar ficha</button>}
     </>
+  );
+}
+
+/** Emoji and colour of the child, used on the calendar and the lists. Saves on tap. */
+function LookPicker({ group, child }: { group: Group; child: Child & { id: string } }) {
+  const look = useKidLook(child.id);
+  const ref = doc(db, 'groups', group.id, 'children', child.id);
+  const emoji = look?.emoji ?? defaultEmoji(child);
+  const color = look?.color ?? KID_COLORS[0];
+  const emojis = [...new Set([defaultEmoji(child), ...KID_EMOJIS])];
+  return (
+    <section className="stack">
+      <h2>Color y emoticono</h2>
+      <p className="faint" style={{ marginTop: -6 }}>Así se distinguen sus actividades en el calendario y en el inicio.</p>
+      <div className="row wrap" role="group" aria-label="Color">
+        {KID_COLORS.map((c) => (
+          <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={c === color} onClick={() => updateDoc(ref, { color: c })} style={{ width: 34, height: 34, borderRadius: '50%', background: c, border: 0, cursor: 'pointer', boxShadow: c === color ? `0 0 0 3px var(--surface), 0 0 0 5px ${c}` : 'none' }} />
+        ))}
+      </div>
+      <div className="emoji-row" role="group" aria-label="Emoticono">
+        {emojis.map((e) => (
+          <button key={e} type="button" className={e === emoji ? 'on' : ''} aria-pressed={e === emoji} onClick={() => updateDoc(ref, { emoji: e })}>{e}</button>
+        ))}
+      </div>
+    </section>
   );
 }
 

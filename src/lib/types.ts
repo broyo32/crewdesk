@@ -77,6 +77,9 @@ export interface Child {
   school?: string;
   clothesSize?: string;
   shoeSize?: string;
+  /** Chosen emoji and colour (see kidLook.ts); missing = automatic. */
+  emoji?: string;
+  color?: string;
   /** Baby or older kid. Missing = baby. */
   stage?: 'baby' | 'kid';
   /** What the "Día a día" tab tracks. Missing = everything for a baby, nothing for a kid. */
