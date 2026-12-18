@@ -5,6 +5,8 @@ import {
   doc,
   onSnapshot,
   query,
+  serverTimestamp,
+  setDoc,
   where,
   type DocumentData,
   type Query,
@@ -48,6 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       doc(db, 'users', user.uid),
       (snap) => {
         const data = snap.data();
+        // First Google sign-in: there is no signup form, so create the profile
+        // from the Google account name. Only on a server answer, never from the
+        // offline cache, so an existing profile is never overwritten.
+        if (!snap.exists() && !snap.metadata.fromCache && user.providerData.some((p) => p.providerId === 'google.com')) {
+          void setDoc(doc(db, 'users', user.uid), { name: user.displayName ?? '', color: '#D95A3C', createdAt: serverTimestamp() });
+        }
         setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {} });
         setLoading(false);
       },
