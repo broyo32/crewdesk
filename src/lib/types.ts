@@ -4,7 +4,7 @@ import type { CareSchedule } from './cares';
 import type { Access, Shares } from './sharing';
 
 export type GroupType = 'pareja' | 'pareja_casa' | 'piso' | 'arriesgo' | 'familia';
-export type ModuleId = 'calendar' | 'shopping' | 'kids' | 'pets';
+export type ModuleId = 'calendar' | 'shopping' | 'kids' | 'pets' | 'plans';
 
 export interface Group {
   id: string;
@@ -148,12 +148,17 @@ export const MAX_MEMBERS: Partial<Record<GroupType, number>> = { pareja: 2, pare
 
 /** Modules switched on when a CrewDesk of this type is created. */
 export function modulesFor(type: GroupType): ModuleId[] {
-  return type === 'piso' || type === 'arriesgo' ? ['calendar', 'shopping'] : ['calendar', 'shopping', 'kids'];
+  if (type === 'piso') return ['calendar', 'shopping'];
+  if (type === 'arriesgo') return ['calendar', 'shopping', 'plans'];
+  if (type === 'familia') return ['calendar', 'shopping', 'kids'];
+  return ['calendar', 'shopping', 'kids', 'plans'];
 }
 
 /** Modules that can be switched on for this type (pets are off by default everywhere). */
 export function availableModules(type: GroupType): ModuleId[] {
-  return [...modulesFor(type), 'pets'];
+  // Plans are a couple module that a shared flat can also switch on.
+  const extra: ModuleId[] = type === 'piso' ? ['plans', 'pets'] : ['pets'];
+  return [...modulesFor(type), ...extra];
 }
 
 export const MODULE_LABEL: Record<ModuleId, string> = {
@@ -161,6 +166,7 @@ export const MODULE_LABEL: Record<ModuleId, string> = {
   shopping: 'Lista de la compra',
   kids: 'Hijos y embarazo',
   pets: 'Mascotas',
+  plans: 'Planes y pendientes',
 };
 
 /** A pet, or a group of animals with one profile (aquarium fish, turtles, ant farm). */

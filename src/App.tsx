@@ -13,6 +13,7 @@ import { Kids } from './pages/Kids';
 import { Pets, PetPage } from './pages/Pets';
 import { ChildPage } from './pages/Child';
 import { GroupSettings } from './pages/GroupSettings';
+import { Plans } from './pages/Plans';
 import { UnifiedCalendar } from './pages/UnifiedCalendar';
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -43,6 +44,7 @@ export function App() {
               <Route path="hijos/:cid" element={<ChildPage />} />
               <Route path="mascotas" element={<Pets />} />
               <Route path="mascotas/:pid" element={<PetPage />} />
+              <Route path="planes" element={<Plans />} />
               <Route path="ajustes" element={<GroupSettings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -24,7 +24,7 @@ export function FamilyGuide({ title = true }: { title?: boolean }) {
 
 /** Other CrewDesks of mine where this section is already on (the calendar never counts). */
 export function alsoOnIn(groups: Group[], m: ModuleId, exceptId?: string): Group[] {
-  if (m === 'calendar') return [];
+  if (m === 'calendar' || m === 'plans') return [];
   return groups.filter((g) => g.id !== exceptId && g.modules.includes(m));
 }
 

@@ -107,7 +107,7 @@ export function CreateGroup() {
 
           <div className="stack">
             <h2>¿Qué compartís?</h2>
-            <Option on={couple} onClick={() => toggle(setCouple, couple)} title="Vida en pareja" text="Calendario, compra y bebé. Máximo 2 personas." />
+            <Option on={couple} onClick={() => toggle(setCouple, couple)} title="Vida en pareja" text="Calendario, compra, planes y bebé. Máximo 2 personas." />
             <Option on={home} onClick={() => toggle(setHome, home)} title="Vivienda" text="Para un piso compartido." />
             <Option on={family} onClick={() => toggle(setFamily, family, true)} title="Familia" text="Ideal para abuelos, padres separados… Para cuidar juntos de los niños." />
           </div>
@@ -147,7 +147,7 @@ export function CreateGroup() {
                 </label>
               ))}
             </div>
-            <p className="faint">Más módulos (tareas, gastos, planes…) llegarán en próximas versiones.</p>
+            <p className="faint">Más módulos (tareas, gastos, regalos…) llegarán en próximas versiones.</p>
           </div>
           {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
           <button type="button" className="btn block" disabled={busy || modules.length === 0} onClick={() => create(type, modules)}>Crear CrewDesk</button>

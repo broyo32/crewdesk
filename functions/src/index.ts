@@ -79,6 +79,8 @@ interface EventDoc {
   remindMinutes: number | null;
   forUids?: string[];
   createdBy: string;
+  /** Created by accepting a plan proposal: the plan's own notice is sent instead. */
+  fromPlan?: boolean;
   nextReminderAt?: Timestamp | null;
   nextOccurrence?: string | null;
 }
@@ -104,7 +106,7 @@ export const onEventWritten = onDocumentWritten('groups/{gid}/events/{eid}', asy
     }
   }
 
-  if (!before) {
+  if (!before && !after.fromPlan) {
     const g = await getGroup(event.params.gid);
     if (!g) return;
     const others = (after.forUids?.length ? after.forUids : g.memberIds).filter((u) => u !== after.createdBy);
@@ -130,6 +132,19 @@ export const onPing = onDocumentCreated('groups/{gid}/pings/{pid}', async (event
       link: `/g/${event.params.gid}/compra`,
       tag: `shopping-${event.params.gid}`,
     });
+  }
+  // Plans: a proposal ("¿Vamos el sábado?") and its answer.
+  if (g && ping.type === 'plan') {
+    await sendTo(g.memberIds.filter((u) => u !== ping.by), {
+      title: `💞 ${nameOf(g, ping.by)} te propone un plan`,
+      body: `${ping.title} · ¿Vamos ${ping.when}?`,
+      link: `/g/${event.params.gid}/planes`,
+    });
+  }
+  if (g && ping.type === 'plan_answer' && typeof ping.to === 'string' && g.memberIds.includes(ping.to)) {
+    await sendTo([ping.to], ping.accepted
+      ? { title: `🎉 ¡${nameOf(g, ping.by)} se apunta!`, body: `${ping.title} · ${ping.when}. Ya está en el calendario.`, link: `/g/${event.params.gid}/calendario?dia=${ping.day}` }
+      : { title: `${nameOf(g, ping.by)} prefiere otro día`, body: `${ping.title} · ${ping.when}. Proponed otra fecha.`, link: `/g/${event.params.gid}/planes` });
   }
   await event.data!.ref.delete();
 });

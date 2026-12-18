@@ -14,6 +14,7 @@ import { rights, type Access, type Part, type ProfileKind } from '../lib/sharing
 import { CareAttention } from '../components/Cares';
 import { RemindersSection, useReminders } from '../components/Reminders';
 import { careStatus } from '../lib/cares';
+import type { Proposal } from '../lib/plans';
 import { TYPE_LABEL, type Child, type Group, type InGroup, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
@@ -162,8 +163,12 @@ function Hero({ uid, groups, now, todays, next, later, kidGroups }: { uid: strin
     <Link to={`/calendario?dia=${t}`} className="hero">
       <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
         <span className="label">Hoy · {shortDay(t)}</span>
-        <span className="big">{count === 0 ? 'Día libre' : count === 1 ? '1 evento' : `${count} eventos`}</span>
-        <span><span className="pill">{next ? `Siguiente ${timeOf(next.start)}` : count ? 'Nada más hoy' : 'Sin planes'}</span></span>
+        <span className="big">{count === 0 ? (tasks.pending ? 'Sin eventos' : 'Día libre') : count === 1 ? '1 evento' : `${count} eventos`}</span>
+        <span className="row wrap" style={{ gap: 6 }}>
+          {!(count === 0 && pregnancy && tasks.pending) && <span className="pill">{next ? `Siguiente ${timeOf(next.start)}` : count ? 'Nada más hoy' : tasks.pending ? 'Tareas por hacer' : 'Sin planes'}</span>}
+          {/* During a pregnancy the ring shows the weeks, so the to-dos go here. */}
+          {pregnancy && tasks.pending > 0 && <span className="pill amber">{tasks.pending} por hacer</span>}
+        </span>
         <span style={{ flex: 1, minHeight: 8 }} />
         <span className="ellipsis" style={{ fontWeight: 800, fontSize: 17 }}>{upcoming ? `${upcoming.event.emoji} ${upcoming.event.title}` : 'Nada a la vista'}</span>
         <span className="label" style={{ marginTop: -6 }}>{upcomingLabel}</span>
@@ -336,8 +341,28 @@ function Attention({ uid, groups }: { uid: string; groups: Group[] }) {
         {groups.filter((g) => g.adminIds.includes(uid)).map((g) => <JoinRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('kids')).map((g) => <MedRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('pets')).map((g) => <PetRows key={g.id} group={g} />)}
+        {groups.filter((g) => g.modules.includes('plans') && g.memberIds.length > 1).map((g) => <PlanRows key={`p${g.id}`} group={g} uid={uid} />)}
       </div>
     </section>
+  );
+}
+
+function PlanRows({ group, uid }: { group: Group; uid: string }) {
+  const q = useMemo(() => query(collection(db, 'groups', group.id, 'proposals'), where('status', '==', 'pending')), [group.id]);
+  const { data } = useLive<Proposal>(q, [q]);
+  return (
+    <>
+      {data.filter((p) => p.by !== uid).map((p) => (
+        <div key={p.id} className="item">
+          <span className="icon-tile cyan">{p.emoji}</span>
+          <span className="grow">
+            <span className="item-title ellipsis">{p.title}</span>
+            <span className="faint">{group.memberNames?.[p.by] ?? 'Alguien'} propone · {relativeDay(p.day)}{p.time ? ` · ${p.time}` : ''}</span>
+          </span>
+          <Link to={`/g/${group.id}/planes`} className="btn dark small">Responder</Link>
+        </div>
+      ))}
+    </>
   );
 }
 
