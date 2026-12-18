@@ -38,6 +38,7 @@ Despliegue de reglas, índices y funciones: `npx firebase-tools deploy --only fi
 - Tests obligatorios para la lógica de puntos, asignación de turnos, deudas y repetición de eventos.
 - Cualquier cambio en `firestore.rules` se repasa con cuidado: es lo único que protege los datos.
 - Trabajar en ramas por tarea (`feat/...`, `fix/...`) y abrir PR; no hacer push directo a `main`.
+- No hacer commit, push ni abrir PR hasta que el usuario lo pida: se acumulan los cambios en local y se sube todo junto en un único PR, para que solo tenga que mergear una vez.
 - Usuario: no es programador. Explícale en español y en lenguaje llano qué has hecho y cómo probarlo.
 
 ## Entorno del usuario

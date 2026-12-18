@@ -83,7 +83,7 @@ export function Login() {
         {mode === 'signup' && (
           <label className="field">
             Tu nombre
-            <input className="input" required autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Cómo te verá tu pareja" />
+            <input className="input" required autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Cómo te verá tu pareja/compañero" />
           </label>
         )}
         <label className="field">

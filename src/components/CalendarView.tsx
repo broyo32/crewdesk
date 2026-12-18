@@ -8,7 +8,7 @@ import { EventForm, deleteOccurrence } from './EventForm';
 import { AddButton, Icon, PageHeader, Sheet, useToast } from './ui';
 import type { CalEvent, Group } from '../lib/types';
 
-type Scope = 'this' | 'following' | 'all';
+export type Scope = 'this' | 'following' | 'all';
 
 export function CalendarView({ groups, events, fixedGroupId, title, back, backLabel, children }: { groups: Group[]; events: CalEvent[]; fixedGroupId?: string; title: string; back?: string; backLabel?: string; children?: React.ReactNode }) {
   const { user } = useAuth();
@@ -139,7 +139,7 @@ function AgendaList({ list, groups, onOpen }: { list: Occurrence[]; groups: Grou
   );
 }
 
-function EventDetail({ occ, group, onClose, onEdit }: { occ: Occurrence; group?: Group; onClose: () => void; onEdit: (s: Scope) => void }) {
+export function EventDetail({ occ, group, onClose, onEdit }: { occ: Occurrence; group?: Group; onClose: () => void; onEdit: (s: Scope) => void }) {
   const toast = useToast();
   const ev = occ.event;
   const [ask, setAsk] = useState<'edit' | 'delete' | null>(null);

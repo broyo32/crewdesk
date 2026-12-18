@@ -17,6 +17,8 @@ import type { Group } from './types';
 interface Profile {
   name: string;
   color: string;
+  /** Per CrewDesk: sections chosen for the bottom bar. */
+  navPins?: Record<string, string[]>;
 }
 
 interface AuthState {
@@ -46,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       doc(db, 'users', user.uid),
       (snap) => {
         const data = snap.data();
-        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A' });
+        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {} });
         setLoading(false);
       },
       () => setLoading(false),

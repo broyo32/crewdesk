@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../lib/hooks';
+import { useAuth, useGroups } from '../lib/hooks';
 import { createGroup } from '../lib/groups';
 import { BackButton, EmojiPicker, Icon, Sheet } from '../components/ui';
+import { AlsoOnHint, alsoOnIn, FamilyGuide } from '../components/FamilyGuide';
 import { availableModules, MODULE_LABEL, modulesFor, TYPE_LABEL, type GroupType, type ModuleId } from '../lib/types';
 
 export function CreateGroup() {
   const { user, profile } = useAuth();
+  const { groups } = useGroups();
   const nav = useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
@@ -110,6 +112,8 @@ export function CreateGroup() {
             <Option on={family} onClick={() => toggle(setFamily, family, true)} title="Familia" text="Ideal para abuelos, padres separados… Para cuidar juntos de los niños." />
           </div>
 
+          {family && <FamilyGuide />}
+
           {both && (
             <div className="stack">
               <h2>¿Compartís vivienda con algún adulto más?</h2>
@@ -130,7 +134,10 @@ export function CreateGroup() {
             <div className="list">
               {availableModules(type).map((m) => (
                 <label key={m} className="item" style={{ cursor: 'pointer' }}>
-                  <span className="grow item-title">{MODULE_LABEL[m]}</span>
+                  <span className="grow">
+                    <span className="item-title">{MODULE_LABEL[m]}</span>
+                    {modules.includes(m) && <AlsoOnHint others={alsoOnIn(groups, m)} />}
+                  </span>
                   <input
                     type="checkbox"
                     className="switch"

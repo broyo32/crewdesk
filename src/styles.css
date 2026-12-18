@@ -175,6 +175,7 @@ button.item, a.item { width: 100%; text-align: left; background: none; border: 0
   display: inline-flex; align-items: center; gap: 6px; color: var(--ink); letter-spacing: -0.01em;
 }
 .chip.on { background: var(--navy); color: var(--on-navy); }
+.chip .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--cyan); color: var(--cyan-ink); font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
 
 .seg { display: flex; gap: 2px; background: var(--tile); padding: 4px; border-radius: 999px; }
 .seg button { flex: 1; min-height: 38px; border: 0; border-radius: 999px; background: transparent; font-weight: 700; font-size: 14px; color: var(--ink-2); cursor: pointer; }
@@ -253,13 +254,14 @@ label.field { min-width: 0; }
   background: color-mix(in srgb, var(--tile) 90%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 10px 30px rgba(14, 33, 51, 0.12); pointer-events: auto;
 }
-.bottom-nav a {
+.bottom-nav a, .bottom-nav button {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 999px;
   color: var(--ink-3); text-decoration: none; font-size: 14px; font-weight: 800; letter-spacing: -0.01em;
 }
-.bottom-nav a .lbl { display: none; }
-.bottom-nav a.active { flex: 0 0 auto; padding: 0 20px; background: var(--navy); color: var(--on-navy); }
-.bottom-nav a.active .lbl { display: inline; }
+.bottom-nav button { border: 0; background: none; font-family: inherit; cursor: pointer; padding: 0; }
+.bottom-nav a .lbl, .bottom-nav button .lbl { display: none; }
+.bottom-nav a.active, .bottom-nav button.active { flex: 0 0 auto; padding: 0 20px; background: var(--navy); color: var(--on-navy); }
+.bottom-nav a.active .lbl, .bottom-nav button.active .lbl { display: inline; }
 
 /* ---------- Sheet ---------- */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(10, 22, 33, 0.45); z-index: 40; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s ease; }
@@ -347,3 +349,8 @@ label.field { min-width: 0; }
 .emoji-row button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--accent-soft); }
 /* Secondary buttons inside grey lists need their own surface to read as buttons. */
 .list:not(.white) .btn.secondary { background: var(--surface); }
+
+/* Family CrewDesk guide. */
+.guide { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.guide b { color: var(--ink); }
+.guide-toggle > summary { cursor: pointer; font-weight: 800; padding: 6px 0 10px; color: var(--cyan-text); }

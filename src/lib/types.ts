@@ -1,6 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { Recurrence } from './recurrence';
 import type { CareSchedule } from './cares';
+import type { Access, Shares } from './sharing';
 
 export type GroupType = 'pareja' | 'pareja_casa' | 'piso' | 'arriesgo' | 'familia';
 export type ModuleId = 'calendar' | 'shopping' | 'kids' | 'pets';
@@ -80,6 +81,11 @@ export interface Child {
   stage?: 'baby' | 'kid';
   /** What the "Día a día" tab tracks. Missing = everything for a baby, nothing for a kid. */
   track?: Tracked;
+  shares?: Shares;
+  access?: Access;
+  viewerIds?: string[];
+  /** Name of its home CrewDesk, for people who aren't in it. */
+  homeLabel?: string;
 }
 
 export interface Tracked {
@@ -99,6 +105,7 @@ export interface BabyLog {
   start: Timestamp;
   end?: Timestamp | null;
   by: string;
+  byName?: string;
 }
 
 export interface Growth {
@@ -118,6 +125,7 @@ export interface Medication {
   active: boolean;
   lastGivenAt?: Timestamp | null;
   lastGivenBy?: string | null;
+  lastGivenByName?: string | null;
   nextDoseAt?: Timestamp | null;
 }
 
@@ -167,6 +175,11 @@ export interface Pet {
   chip?: string;
   allergies?: string;
   vet?: string;
+  shares?: Shares;
+  access?: Access;
+  viewerIds?: string[];
+  /** Name of its home CrewDesk, for people who aren't in it. */
+  homeLabel?: string;
 }
 
 /** A recurring care task: for one pet, or for the whole house when petId is null. */
@@ -183,6 +196,10 @@ export interface Care {
   lastDoneBy?: string | null;
   /** Due day whose "late" notification was already sent. */
   lateNotifiedFor?: string | null;
+  lastDoneByName?: string | null;
+  /** For a shared pet: who outside the CrewDesk may see / mark this care. */
+  viewerIds?: string[];
+  editorIds?: string[];
   createdBy: string;
 }
 
@@ -200,3 +217,6 @@ export interface Reminder {
   createdBy: string;
   createdAt?: Timestamp;
 }
+
+/** A child or pet as seen from a CrewDesk: its own, or shared from another one (`home`). */
+export type InGroup<T> = T & { id: string; home: string; homeLabel?: string };

@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { addDoc, collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useChildren, pregnancyWeek, age, DEFAULT_CHECKLIST } from '../lib/kids';
+import { pregnancyWeek, age, DEFAULT_CHECKLIST } from '../lib/kids';
+import { useProfiles } from '../lib/shared';
 import { AddButton, Icon, PageHeader, Sheet } from '../components/ui';
 import { today } from '../lib/time';
-import type { Group } from '../lib/types';
+import type { Child, Group } from '../lib/types';
 
 export function Kids() {
   const group = useOutletContext<Group>();
-  const { data: kids, loading } = useChildren(group.id);
+  const { data: kids, loading } = useProfiles<Child>(group, 'children');
   const [adding, setAdding] = useState(false);
 
   return (
@@ -32,12 +33,13 @@ export function Kids() {
       {kids.length > 0 && (
         <div className="list">
           {kids.map((k) => (
-            <Link key={k.id} to={k.id} className="item" style={{ textDecoration: 'none' }}>
+            <Link key={k.home + k.id} to={k.home === group.id ? k.id : `${k.id}?casa=${k.home}`} className="item" style={{ textDecoration: 'none' }}>
               <span className="emoji-badge">{k.status === 'pregnancy' ? '🤰' : '👶'}</span>
               <span className="grow">
                 <b style={{ display: 'block' }}>{k.name}</b>
                 <span className="faint">
                   {k.status === 'pregnancy' && k.dueDate ? `Semana ${pregnancyWeek(k.dueDate).week}` : k.birthDate ? age(k.birthDate) : ''}
+                  {k.home !== group.id && ` · compartido desde ${k.homeLabel ?? 'otro CrewDesk'}`}
                 </span>
               </span>
               <Icon name="chevron" size={18} />
