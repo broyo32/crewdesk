@@ -196,6 +196,7 @@ button.item, a.item { width: 100%; text-align: left; background: none; border: 0
 .btn.danger { background: var(--red-soft); color: var(--red-text); }
 .btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; font-weight: 700; }
 .btn.block { width: 100%; }
+.btn.google-btn { gap: 10px; border: 1px solid var(--line); }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--tile);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; color: var(--ink); text-decoration: none;
