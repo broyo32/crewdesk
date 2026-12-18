@@ -14,6 +14,7 @@ import { nextReminder, occurrencesBetween, type Recurrence } from '../../src/lib
 import { today } from '../../src/lib/time';
 import { careStatus, daysLate, dueDay, type CareSchedule } from '../../src/lib/cares';
 import { computeAccess, type ProfileKind, type Shares } from '../../src/lib/sharing';
+import { birthdayOn, birthdayTitle, monthDayIn } from '../../src/lib/birthdays';
 import { dateToWall, relativeDayText, timeOf } from './text';
 
 initializeApp();
@@ -33,6 +34,7 @@ interface GroupDoc {
   memberIds: string[];
   adminIds: string[];
   memberNames?: Record<string, string>;
+  memberBirthdays?: Record<string, string>;
   modules?: string[];
 }
 
@@ -265,6 +267,31 @@ export const dailySummary = onSchedule({ schedule: '0 9 * * *', timeZone: 'Europ
       const targets = ev.forUids?.length ? ev.forUids.filter((u) => group.memberIds.includes(u)) : group.memberIds;
       for (const occ of occurrencesBetween(ev.start, ev.recurrence, ev.exdates ?? [], day, day)) {
         const item = { start: occ, allDay: ev.allDay, text: `${ev.emoji ? ev.emoji + ' ' : ''}${ev.title}` };
+        for (const uid of targets) summaryOf(uid).events.push(item);
+      }
+    }
+
+    // Members' birthdays (from their profile), for the other members. Someone
+    // in several CrewDesks is announced once.
+    for (const [u, md] of Object.entries(group.memberBirthdays ?? {})) {
+      if (!group.memberIds.includes(u) || monthDayIn(md, Number(day.slice(0, 4))) !== day) continue;
+      const text = `🎂 Hoy es el cumpleaños de ${nameOf(group, u)}`;
+      for (const uid of group.memberIds.filter((x) => x !== u)) {
+        const s = summaryOf(uid);
+        if (!s.events.some((e) => e.text === text)) s.events.push({ start: `${day}T00:00`, allDay: true, text });
+      }
+    }
+
+    // Birthdays of children and pets (from their birth date), for members and
+    // people the profile is shared with.
+    for (const kind of ['children', 'pets'] as const) {
+      if (!group.modules?.includes(kind === 'children' ? 'kids' : 'pets')) continue;
+      const profiles = await g.ref.collection(kind).get();
+      for (const p of profiles.docs) {
+        const age = p.get('status') === 'pregnancy' ? null : birthdayOn(p.get('birthDate'), day);
+        if (age === null) continue;
+        const item = { start: `${day}T00:00`, allDay: true, text: `🎂 ${birthdayTitle(p.get('name'), age)}` };
+        const targets = [...new Set([...group.memberIds, ...((p.get('viewerIds') as string[] | undefined) ?? [])])];
         for (const uid of targets) summaryOf(uid).events.push(item);
       }
     }
