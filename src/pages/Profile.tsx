@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { signOut, updateProfile } from 'firebase/auth';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import { GROUP_COLORS, useAuth, useGroups } from '../lib/hooks';
+import { useAuth, useGroups } from '../lib/hooks';
 import { BottomNav, Icon, PageHeader, useToast } from '../components/ui';
 import { HOME_NAV } from './Home';
 import { enablePush, pushState, type PushState } from '../lib/push';
@@ -14,7 +14,6 @@ export function Profile() {
   const { groups } = useGroups();
   const toast = useToast();
   const [name, setName] = useState(profile?.name ?? '');
-  const [color, setColor] = useState(profile?.color ?? GROUP_COLORS[1]);
   const [birthday, setBirthday] = useState(profile?.birthday ?? '');
   const [push, setPush] = useState<PushState | null>(null);
 
@@ -25,7 +24,6 @@ export function Profile() {
   useEffect(() => {
     if (profile) {
       setName((n) => n || profile.name);
-      setColor(profile.color);
       setBirthday((b) => b || profile.birthday || '');
     }
   }, [profile]);
@@ -33,7 +31,7 @@ export function Profile() {
   async function save() {
     const clean = name.trim();
     if (!clean) return;
-    await setDoc(doc(db, 'users', user!.uid), { name: clean, color, birthday: birthday || null }, { merge: true });
+    await setDoc(doc(db, 'users', user!.uid), { name: clean, birthday: birthday || null }, { merge: true });
     await updateProfile(user!, { displayName: clean });
     await Promise.all(groups.map((g) => updateDoc(doc(db, 'groups', g.id), { [`memberNames.${user!.uid}`]: clean }).catch(() => {})));
     await syncBirthday(groups, user!.uid, birthday || null);
@@ -61,14 +59,6 @@ export function Profile() {
           <BirthdayPicker value={birthday} onChange={setBirthday} />
           <span className="faint" style={{ fontWeight: 500 }}>Sale en el calendario de tus CrewDesks y en el resumen de las 9:00 de ese día. Los demás solo ven el día y el mes, no el año.</span>
         </label>
-        <div className="stack">
-          <h2>Tu color</h2>
-          <div className="row wrap">
-            {GROUP_COLORS.map((c) => (
-              <button key={c} type="button" aria-label={`Color ${c}`} onClick={() => setColor(c)} style={{ width: 44, height: 44, borderRadius: '50%', background: c, border: color === c ? '3px solid var(--ink)' : '3px solid transparent', cursor: 'pointer' }} />
-            ))}
-          </div>
-        </div>
         <button type="button" className="btn" onClick={save}>Guardar</button>
 
         <div className="stack">
