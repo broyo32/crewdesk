@@ -354,3 +354,14 @@ label.field { min-width: 0; }
 .guide { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .guide b { color: var(--ink); }
 .guide-toggle > summary { cursor: pointer; font-weight: 800; padding: 6px 0 10px; color: var(--cyan-text); }
+
+/* ---------- Plans ---------- */
+div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.shop-item .plan-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 10px 8px 10px 12px; cursor: pointer; }
+.heart { flex: none; min-width: 44px; height: 44px; border: 0; background: none; border-radius: 12px; font-size: 20px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; }
+.heart span { font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.heart.all { background: var(--cyan-soft); }
+.linkish { background: none; border: 0; padding: 0; color: var(--cyan-text); font-weight: 700; text-decoration: underline; cursor: pointer; font-size: inherit; }
+.roulette { min-height: 150px; border-radius: var(--radius); background: var(--tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; }
+.roulette b { font-family: var(--display); font-size: 22px; letter-spacing: -0.02em; }
+.roulette.spinning { opacity: 0.75; }

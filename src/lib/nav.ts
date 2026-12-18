@@ -20,6 +20,7 @@ export function sectionsOf(group: Group): Section[] {
     { key: 'shopping', to: `${base}/compra`, label: 'Compra', icon: 'cart' },
     { key: 'kids', to: `${base}/hijos`, label: 'Hijos', icon: 'baby' },
     { key: 'pets', to: `${base}/mascotas`, label: 'Mascotas', icon: 'paw' },
+    { key: 'plans', to: `${base}/planes`, label: 'Planes', icon: 'heart' },
   ];
   // The calendar is always there; the rest only when switched on.
   return all.filter((s) => s.key === 'calendar' || group.modules.includes(s.key));
