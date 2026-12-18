@@ -377,3 +377,9 @@ div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; fo
 .week-day .acts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .week-day .act { border-radius: 12px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; width: 100%; }
 .week-day .act .t { font-weight: 800; font-size: 13px; flex: none; }
+
+/* ---------- Reminder priority ---------- */
+.level-label { font-size: 12.5px; font-weight: 800; color: var(--ink-2); margin: 2px 0 -4px 4px; }
+.star { flex: none; width: 36px; height: 44px; border: 0; background: none; font-size: 20px; color: var(--ink-3); cursor: pointer; }
+.star.on { color: var(--amber-text); }
+.icon-btn:disabled { opacity: 0.25; cursor: default; }
