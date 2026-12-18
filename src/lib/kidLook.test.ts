@@ -17,3 +17,8 @@ test('default emoji by stage, older kids take turns, chosen emoji wins', () => {
 test('next colour for a new kid is one nobody has', () => {
   expect(nextColor([kid('a'), kid('b')])).toBe(KID_COLORS[2]);
 });
+
+test('babies without an emoji take turns too (twins)', () => {
+  const looks = looksOf([kid('a', { stage: 'baby' }), kid('b', { stage: 'baby' }), kid('c', { status: 'pregnancy' })]);
+  expect(looks.map((l) => l.emoji)).toEqual(['👶', '🧸', '🤰']);
+});

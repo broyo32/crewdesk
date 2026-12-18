@@ -298,11 +298,12 @@ function BabyRow({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
   const feed = useLastLog(child.home, child.id, 'feed');
   const hours = feed ? (now.getTime() - feed.start.toDate().getTime()) / 3600000 : null;
+  const look = useKidLook(child.id);
   return (
     <Link to={profileLink(group, 'hijos', child)} className="event-row">
-      <span className="em">🍼</span>
+      <span className={`em ${look ? 'kid' : ''}`} style={look ? ({ '--kid': look.color, background: soft(look.color) } as React.CSSProperties) : undefined}>{look?.emoji ?? '🍼'}</span>
       <span className="grow" style={{ minWidth: 0 }}>
-        <span className="item-title ellipsis">{child.name}</span>
+        <span className="item-title ellipsis">🍼 {child.name}</span>
         <span className="faint">{feed ? `Última toma ${elapsed(feed.start.toDate(), now)}` : 'Sin tomas apuntadas'}</span>
       </span>
       <span className="right">
@@ -434,6 +435,7 @@ function MedRows({ group }: { group: Group }) {
 function ChildMeds({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
   const { data: meds } = useMeds(child.home, child.id);
+  const look = useKidLook(child.id);
   const due = meds.filter((m) => m.nextDoseAt && m.nextDoseAt.toDate().getTime() - now.getTime() < 2 * 3600000);
   return (
     <>
@@ -444,7 +446,7 @@ function ChildMeds({ group, child }: { group: Group; child: InGroup<Child> }) {
             <span className={`icon-tile ${late ? 'red' : 'amber'}`}>💊</span>
             <span className="grow">
               <span className="item-title ellipsis">{late ? `Toca ${m.name}` : `${m.name} a las ${clock(m.nextDoseAt!.toDate())}`}</span>
-              <span className="faint">{child.name}{m.dose ? ` · ${m.dose}` : ''}</span>
+              <span className="faint">{look ? <KidTag look={look} /> : child.name}{m.dose ? `${look ? '' : ' · '}${m.dose}` : ''}</span>
             </span>
             <Link to={profileLink(group, 'hijos', child)} className="btn secondary small">Ver</Link>
           </div>

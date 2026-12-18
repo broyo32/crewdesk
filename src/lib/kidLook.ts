@@ -3,7 +3,7 @@
 import type { Child } from './types';
 
 export const KID_COLORS = ['#E2674A', '#3F7FD9', '#4E9A6B', '#9A62C9', '#D99A2B', '#2BA3A3', '#D9548A'];
-export const KID_EMOJIS = ['🧒', '👧', '👦', '👶', '🦁', '🐻', '🦊', '🐼', '🐸', '🦄', '⚽', '🌟'];
+export const KID_EMOJIS = ['🧒', '👧', '👦', '👶', '🧸', '🐣', '🐥', '🦁', '🐻', '🦊', '🐼', '🐸', '🦄', '⚽', '🌟'];
 
 export interface KidLook {
   id: string;
@@ -28,14 +28,16 @@ export function looksOf(kids: KidLike[]): KidLook[] {
   const free = KID_COLORS.filter((c) => !taken.has(c));
   let i = 0;
   let j = 0;
-  // Older kids without a chosen emoji take turns, so they don't all look alike.
+  // Kids and babies without a chosen emoji take turns, so twins don't look alike.
   const kidEmojis = ['🧒', '👧', '👦'];
+  const babyEmojis = ['👶', '🧸', '🐣', '🐥'];
+  let n = 0;
   return [...kids]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((k) => ({
       id: k.id,
       name: k.name,
-      emoji: k.emoji || (k.status === 'born' && k.stage === 'kid' ? kidEmojis[j++ % kidEmojis.length] : defaultEmoji(k)),
+      emoji: k.emoji || (k.status === 'pregnancy' ? defaultEmoji(k) : k.stage === 'kid' ? kidEmojis[j++ % kidEmojis.length] : babyEmojis[n++ % babyEmojis.length]),
       color: k.color || free[i++ % Math.max(free.length, 1)] || KID_COLORS[0],
     }));
 }
