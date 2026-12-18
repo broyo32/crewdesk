@@ -21,6 +21,8 @@ interface Profile {
   color: string;
   /** Per CrewDesk: sections chosen for the bottom bar. */
   navPins?: Record<string, string[]>;
+  /** "YYYY-MM-DD"; only the day and month are shared with the CrewDesks. */
+  birthday?: string | null;
 }
 
 interface AuthState {

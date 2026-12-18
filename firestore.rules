@@ -73,6 +73,12 @@ service cloud.firestore {
         || (me() in resource.data.memberIds
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames'])
           && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([me()]))
+        // …their own birthday ("MM-DD", from their profile)…
+        || (me() in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberBirthdays'])
+          && request.resource.data.get('memberBirthdays', {}).diff(resource.data.get('memberBirthdays', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in request.resource.data.get('memberBirthdays', {}))
+              || request.resource.data.memberBirthdays[me()].matches('^[0-1][0-9]-[0-3][0-9]$')))
         // …or leave.
         || (me() in resource.data.memberIds
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds', 'memberNames'])

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { groupColor, useAuth, useGroups } from '../lib/hooks';
 import { expand, REMIND_OPTIONS, type Occurrence } from '../lib/events';
 import { addDays, addMonths, capitalize, longDay, parseDay, today, weekday, WEEKDAYS_SHORT, monthName, timeOf } from '../lib/time';
@@ -164,13 +164,20 @@ export function EventDetail({ occ, group, onClose, onEdit }: { occ: Occurrence; 
         <p><b>{longDay(occ.day)}</b>{ev.allDay ? ' · todo el día' : ` · ${timeOf(occ.start)}${ev.endTime ? `–${ev.endTime}` : ''}`}</p>
         {ev.recurrence && <p className="row muted"><Icon name="repeat" size={16} /> {describe(ev.recurrence, ev.start)}</p>}
         {ev.location && <p className="row muted"><Icon name="pin" size={16} /> {ev.location}</p>}
-        <p className="row muted"><Icon name="bell" size={16} /> {remind}</p>
+        {!ev.virtual && <p className="row muted"><Icon name="bell" size={16} /> {remind}</p>}
         {ev.forUids?.length ? <p className="muted">Para: {ev.forUids.map((u) => group?.memberNames?.[u] ?? 'Miembro').join(', ')}</p> : null}
         {group && <p className="muted">{group.emoji} {group.name}{ev.createdBy ? ` · creado por ${group.memberNames?.[ev.createdBy] ?? 'alguien'}` : ''}</p>}
         {ev.note && <p style={{ whiteSpace: 'pre-wrap' }}>{ev.note}</p>}
       </div>
 
-      {ask ? (
+      {ev.virtual?.kind === 'members' ? (
+        <p className="faint">Sale del cumpleaños que cada uno pone en su Perfil.</p>
+      ) : ev.virtual ? (
+        <>
+          <p className="faint">Sale solo a partir de la fecha de nacimiento de su ficha. Para cambiarla, edita la ficha.</p>
+          <Link to={`/g/${ev.groupId}/${ev.virtual.kind === 'children' ? 'hijos' : 'mascotas'}/${ev.childId ?? ev.petId}${ev.virtual.home !== ev.groupId ? `?casa=${ev.virtual.home}` : ''}`} className="btn secondary block" onClick={onClose}>Ver ficha</Link>
+        </>
+      ) : ask ? (
         <div className="stack">
           <h2>{ask === 'edit' ? '¿Qué quieres cambiar?' : '¿Qué quieres eliminar?'}</h2>
           {(['this', 'following', 'all'] as Scope[]).map((s) => (

@@ -6,6 +6,8 @@ import { GROUP_COLORS, useAuth, useGroups } from '../lib/hooks';
 import { BottomNav, Icon, PageHeader, useToast } from '../components/ui';
 import { HOME_NAV } from './Home';
 import { enablePush, pushState, type PushState } from '../lib/push';
+import { syncBirthday } from '../lib/birthdayEvents';
+import { today } from '../lib/time';
 
 export function Profile() {
   const { user, profile } = useAuth();
@@ -13,6 +15,7 @@ export function Profile() {
   const toast = useToast();
   const [name, setName] = useState(profile?.name ?? '');
   const [color, setColor] = useState(profile?.color ?? GROUP_COLORS[1]);
+  const [birthday, setBirthday] = useState(profile?.birthday ?? '');
   const [push, setPush] = useState<PushState | null>(null);
 
   useEffect(() => {
@@ -23,15 +26,17 @@ export function Profile() {
     if (profile) {
       setName((n) => n || profile.name);
       setColor(profile.color);
+      setBirthday((b) => b || profile.birthday || '');
     }
   }, [profile]);
 
   async function save() {
     const clean = name.trim();
     if (!clean) return;
-    await setDoc(doc(db, 'users', user!.uid), { name: clean, color }, { merge: true });
+    await setDoc(doc(db, 'users', user!.uid), { name: clean, color, birthday: birthday || null }, { merge: true });
     await updateProfile(user!, { displayName: clean });
     await Promise.all(groups.map((g) => updateDoc(doc(db, 'groups', g.id), { [`memberNames.${user!.uid}`]: clean }).catch(() => {})));
+    await syncBirthday(groups, user!.uid, birthday || null);
     toast({ text: 'Perfil guardado' });
   }
 
@@ -50,6 +55,11 @@ export function Profile() {
         <label className="field">
           Nombre
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} />
+        </label>
+        <label className="field">
+          Tu cumpleaños
+          <input className="input" type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} max={today()} />
+          <span className="faint" style={{ fontWeight: 500 }}>Sale en el calendario de tus CrewDesks y en el resumen de las 9:00 de ese día. Los demás solo ven el día y el mes, no el año.</span>
         </label>
         <div className="stack">
           <h2>Tu color</h2>

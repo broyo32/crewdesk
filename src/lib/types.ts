@@ -16,6 +16,8 @@ export interface Group {
   memberIds: string[];
   adminIds: string[];
   memberNames: Record<string, string>;
+  /** Members' birthdays, "MM-DD" (no year), from their profile. */
+  memberBirthdays?: Record<string, string>;
   inviteCode: string;
   createdBy: string;
   createdAt?: Timestamp;
@@ -43,6 +45,8 @@ export interface CalEvent {
   childId?: string | null;
   petId?: string | null;
   createdBy: string;
+  /** Not stored: a birthday worked out from a child's or pet's birth date. */
+  virtual?: { kind: 'children' | 'pets' | 'members'; home: string; uid?: string } | null;
 }
 
 export interface ShoppingList {
