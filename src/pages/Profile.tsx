@@ -6,6 +6,8 @@ import { GROUP_COLORS, useAuth, useGroups } from '../lib/hooks';
 import { BottomNav, Icon, PageHeader, useToast } from '../components/ui';
 import { HOME_NAV } from './Home';
 import { enablePush, pushState, type PushState } from '../lib/push';
+import { syncBirthday } from '../lib/birthdayEvents';
+import { today } from '../lib/time';
 
 export function Profile() {
   const { user, profile } = useAuth();
@@ -13,6 +15,7 @@ export function Profile() {
   const toast = useToast();
   const [name, setName] = useState(profile?.name ?? '');
   const [color, setColor] = useState(profile?.color ?? GROUP_COLORS[1]);
+  const [birthday, setBirthday] = useState(profile?.birthday ?? '');
   const [push, setPush] = useState<PushState | null>(null);
 
   useEffect(() => {
@@ -23,15 +26,17 @@ export function Profile() {
     if (profile) {
       setName((n) => n || profile.name);
       setColor(profile.color);
+      setBirthday((b) => b || profile.birthday || '');
     }
   }, [profile]);
 
   async function save() {
     const clean = name.trim();
     if (!clean) return;
-    await setDoc(doc(db, 'users', user!.uid), { name: clean, color }, { merge: true });
+    await setDoc(doc(db, 'users', user!.uid), { name: clean, color, birthday: birthday || null }, { merge: true });
     await updateProfile(user!, { displayName: clean });
     await Promise.all(groups.map((g) => updateDoc(doc(db, 'groups', g.id), { [`memberNames.${user!.uid}`]: clean }).catch(() => {})));
+    await syncBirthday(groups, user!.uid, birthday || null);
     toast({ text: 'Perfil guardado' });
   }
 
@@ -50,6 +55,11 @@ export function Profile() {
         <label className="field">
           Nombre
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} />
+        </label>
+        <label className="field">
+          Tu cumpleaños
+          <BirthdayPicker value={birthday} onChange={setBirthday} />
+          <span className="faint" style={{ fontWeight: 500 }}>Sale en el calendario de tus CrewDesks y en el resumen de las 9:00 de ese día. Los demás solo ven el día y el mes, no el año.</span>
         </label>
         <div className="stack">
           <h2>Tu color</h2>
@@ -81,5 +91,45 @@ export function Profile() {
       </main>
       <BottomNav items={HOME_NAV} />
     </>
+  );
+}
+
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Day, month and year dropdowns: quicker than a calendar for dates decades ago. */
+function BirthdayPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [y, setY] = useState(value.slice(0, 4));
+  const [m, setM] = useState(value.slice(5, 7));
+  const [d, setD] = useState(value.slice(8, 10));
+  useEffect(() => {
+    setY(value.slice(0, 4));
+    setM(value.slice(5, 7));
+    setD(value.slice(8, 10));
+  }, [value]);
+  const thisYear = Number(today().slice(0, 4));
+  const years = Array.from({ length: 101 }, (_, i) => String(thisYear - i));
+  const daysIn = y && m ? new Date(Number(y), Number(m), 0).getDate() : m ? new Date(2000, Number(m), 0).getDate() : 31;
+  function change(ny: string, nm: string, nd: string) {
+    const dd = nd && Number(nd) > (ny && nm ? new Date(Number(ny), Number(nm), 0).getDate() : 31) ? '' : nd;
+    setY(ny); setM(nm); setD(dd);
+    if (ny && nm && dd) onChange(`${ny}-${nm}-${dd}`);
+    else if (!ny && !nm && !dd) onChange('');
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <select className="input" aria-label="Día" value={d} onChange={(e) => change(y, m, e.target.value)} style={{ flex: '0 0 76px' }}>
+        <option value="">Día</option>
+        {Array.from({ length: daysIn }, (_, i) => <option key={i} value={pad(i + 1)}>{i + 1}</option>)}
+      </select>
+      <select className="input grow" aria-label="Mes" value={m} onChange={(e) => change(y, e.target.value, d)}>
+        <option value="">Mes</option>
+        {MONTHS.map((name, i) => <option key={name} value={pad(i + 1)}>{name}</option>)}
+      </select>
+      <select className="input" aria-label="Año" value={y} onChange={(e) => change(e.target.value, m, d)} style={{ flex: '0 0 96px' }}>
+        <option value="">Año</option>
+        {years.map((yy) => <option key={yy} value={yy}>{yy}</option>)}
+      </select>
+    </div>
   );
 }

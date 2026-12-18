@@ -5,6 +5,8 @@ import {
   doc,
   onSnapshot,
   query,
+  serverTimestamp,
+  setDoc,
   where,
   type DocumentData,
   type Query,
@@ -19,6 +21,8 @@ interface Profile {
   color: string;
   /** Per CrewDesk: sections chosen for the bottom bar. */
   navPins?: Record<string, string[]>;
+  /** "YYYY-MM-DD"; only the day and month are shared with the CrewDesks. */
+  birthday?: string | null;
 }
 
 interface AuthState {
@@ -48,7 +52,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       doc(db, 'users', user.uid),
       (snap) => {
         const data = snap.data();
-        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {} });
+        // First Google sign-in: there is no signup form, so create the profile
+        // from the Google account name. Only on a server answer, never from the
+        // offline cache, so an existing profile is never overwritten.
+        if (!snap.exists() && !snap.metadata.fromCache && user.providerData.some((p) => p.providerId === 'google.com')) {
+          void setDoc(doc(db, 'users', user.uid), { name: user.displayName ?? '', color: '#D95A3C', createdAt: serverTimestamp() });
+        }
+        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {}, birthday: data?.birthday ?? null });
         setLoading(false);
       },
       () => setLoading(false),

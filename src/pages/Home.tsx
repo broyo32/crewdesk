@@ -14,6 +14,9 @@ import { rights, type Access, type Part, type ProfileKind } from '../lib/sharing
 import { CareAttention } from '../components/Cares';
 import { RemindersSection, useReminders } from '../components/Reminders';
 import { careStatus } from '../lib/cares';
+import type { Proposal } from '../lib/plans';
+import { KidTag, useKidLook } from '../lib/kidLooks';
+import { soft } from '../lib/kidLook';
 import { TYPE_LABEL, type Child, type Group, type InGroup, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
@@ -162,8 +165,12 @@ function Hero({ uid, groups, now, todays, next, later, kidGroups }: { uid: strin
     <Link to={`/calendario?dia=${t}`} className="hero">
       <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
         <span className="label">Hoy · {shortDay(t)}</span>
-        <span className="big">{count === 0 ? 'Día libre' : count === 1 ? '1 evento' : `${count} eventos`}</span>
-        <span><span className="pill">{next ? `Siguiente ${timeOf(next.start)}` : count ? 'Nada más hoy' : 'Sin planes'}</span></span>
+        <span className="big">{count === 0 ? (tasks.pending ? 'Sin eventos' : 'Día libre') : count === 1 ? '1 evento' : `${count} eventos`}</span>
+        <span className="row wrap" style={{ gap: 6 }}>
+          {!(count === 0 && pregnancy && tasks.pending) && <span className="pill">{next ? `Siguiente ${timeOf(next.start)}` : count ? 'Nada más hoy' : tasks.pending ? 'Tareas por hacer' : 'Sin planes'}</span>}
+          {/* During a pregnancy the ring shows the weeks, so the to-dos go here. */}
+          {pregnancy && tasks.pending > 0 && <span className="pill amber">{tasks.pending} por hacer</span>}
+        </span>
         <span style={{ flex: 1, minHeight: 8 }} />
         <span className="ellipsis" style={{ fontWeight: 800, fontSize: 17 }}>{upcoming ? `${upcoming.event.emoji} ${upcoming.event.title}` : 'Nada a la vista'}</span>
         <span className="label" style={{ marginTop: -6 }}>{upcomingLabel}</span>
@@ -262,15 +269,16 @@ function PregnancyProbe({ group, onFound }: { group: Group; onFound: (w: { week:
 function TodayRow({ occ, groups, now }: { occ: Occurrence; groups: Group[]; now: string }) {
   const e = occ.event;
   const past = !e.allDay && occ.start < now;
+  const kid = useKidLook(e.childId);
   return (
     <Link to={`/g/${e.groupId}/calendario?dia=${occ.day}`} className="event-row" style={{ opacity: past ? 0.55 : 1 }}>
-      <span className="em">
+      <span className={`em ${kid ? 'kid' : ''}`} style={kid ? ({ '--kid': kid.color, background: soft(kid.color) } as React.CSSProperties) : undefined}>
         {e.emoji || '📌'}
         {groups.length > 1 && <span className="gdot" style={{ background: groupColor(groups, e.groupId) }} />}
       </span>
       <span className="grow" style={{ minWidth: 0 }}>
         <span className="item-title ellipsis">{e.title}</span>
-        <span className="faint ellipsis" style={{ display: 'block' }}>{e.location || groups.find((g) => g.id === e.groupId)?.name}</span>
+        <span className="faint ellipsis" style={{ display: 'block' }}>{kid && <KidTag look={kid} />}{e.location || groups.find((g) => g.id === e.groupId)?.name}</span>
       </span>
       <span className="right">
         <span className="time">{e.allDay ? 'Todo el día' : timeOf(occ.start)}</span>
@@ -290,11 +298,12 @@ function BabyRow({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
   const feed = useLastLog(child.home, child.id, 'feed');
   const hours = feed ? (now.getTime() - feed.start.toDate().getTime()) / 3600000 : null;
+  const look = useKidLook(child.id);
   return (
     <Link to={profileLink(group, 'hijos', child)} className="event-row">
-      <span className="em">🍼</span>
+      <span className={`em ${look ? 'kid' : ''}`} style={look ? ({ '--kid': look.color, background: soft(look.color) } as React.CSSProperties) : undefined}>{look?.emoji ?? '🍼'}</span>
       <span className="grow" style={{ minWidth: 0 }}>
-        <span className="item-title ellipsis">{child.name}</span>
+        <span className="item-title ellipsis">🍼 {child.name}</span>
         <span className="faint">{feed ? `Última toma ${elapsed(feed.start.toDate(), now)}` : 'Sin tomas apuntadas'}</span>
       </span>
       <span className="right">
@@ -336,8 +345,28 @@ function Attention({ uid, groups }: { uid: string; groups: Group[] }) {
         {groups.filter((g) => g.adminIds.includes(uid)).map((g) => <JoinRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('kids')).map((g) => <MedRows key={g.id} group={g} />)}
         {groups.filter((g) => g.modules.includes('pets')).map((g) => <PetRows key={g.id} group={g} />)}
+        {groups.filter((g) => g.modules.includes('plans') && g.memberIds.length > 1).map((g) => <PlanRows key={`p${g.id}`} group={g} uid={uid} />)}
       </div>
     </section>
+  );
+}
+
+function PlanRows({ group, uid }: { group: Group; uid: string }) {
+  const q = useMemo(() => query(collection(db, 'groups', group.id, 'proposals'), where('status', '==', 'pending')), [group.id]);
+  const { data } = useLive<Proposal>(q, [q]);
+  return (
+    <>
+      {data.filter((p) => p.by !== uid).map((p) => (
+        <div key={p.id} className="item">
+          <span className="icon-tile cyan">{p.emoji}</span>
+          <span className="grow">
+            <span className="item-title ellipsis">{p.title}</span>
+            <span className="faint">{group.memberNames?.[p.by] ?? 'Alguien'} propone · {relativeDay(p.day)}{p.time ? ` · ${p.time}` : ''}</span>
+          </span>
+          <Link to={`/g/${group.id}/planes`} className="btn dark small">Responder</Link>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -406,6 +435,7 @@ function MedRows({ group }: { group: Group }) {
 function ChildMeds({ group, child }: { group: Group; child: InGroup<Child> }) {
   const now = useNow();
   const { data: meds } = useMeds(child.home, child.id);
+  const look = useKidLook(child.id);
   const due = meds.filter((m) => m.nextDoseAt && m.nextDoseAt.toDate().getTime() - now.getTime() < 2 * 3600000);
   return (
     <>
@@ -416,7 +446,7 @@ function ChildMeds({ group, child }: { group: Group; child: InGroup<Child> }) {
             <span className={`icon-tile ${late ? 'red' : 'amber'}`}>💊</span>
             <span className="grow">
               <span className="item-title ellipsis">{late ? `Toca ${m.name}` : `${m.name} a las ${clock(m.nextDoseAt!.toDate())}`}</span>
-              <span className="faint">{child.name}{m.dose ? ` · ${m.dose}` : ''}</span>
+              <span className="faint">{look ? <KidTag look={look} /> : child.name}{m.dose ? `${look ? '' : ' · '}${m.dose}` : ''}</span>
             </span>
             <Link to={profileLink(group, 'hijos', child)} className="btn secondary small">Ver</Link>
           </div>

@@ -3,6 +3,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { occurrencesBetween } from './recurrence';
 import type { CalEvent } from './types';
+import { useBirthdays } from './birthdayEvents';
 
 export interface Occurrence {
   event: CalEvent;
@@ -36,7 +37,18 @@ export function useEventsOf(groupIds: string[]): { events: CalEvent[]; loading: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const events = useMemo(() => Object.values(byGroup).flat(), [byGroup]);
+  const birthdays = useBirthdays();
+  const events = useMemo(() => {
+    // Someone in several of these CrewDesks: their birthday shows once.
+    const seen = new Set<string>();
+    const bdays = birthdays.filter((b) => {
+      if (!groupIds.includes(b.groupId)) return false;
+      if (b.virtual?.kind !== 'members') return true;
+      const k = `${b.virtual.uid}-${b.start}`;
+      return seen.has(k) ? false : (seen.add(k), true);
+    });
+    return [...Object.values(byGroup).flat(), ...bdays];
+  }, [byGroup, birthdays, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return { events, loading: loaded.size < groupIds.length };
 }
 

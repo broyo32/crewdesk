@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, GroupsProvider, useAuth } from './lib/hooks';
+import { KidLooksProvider } from './lib/kidLooks';
+import { BirthdaysProvider } from './lib/birthdayEvents';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login } from './pages/Login';
 import { Home } from './pages/Home';
@@ -13,6 +15,7 @@ import { Kids } from './pages/Kids';
 import { Pets, PetPage } from './pages/Pets';
 import { ChildPage } from './pages/Child';
 import { GroupSettings } from './pages/GroupSettings';
+import { Plans } from './pages/Plans';
 import { UnifiedCalendar } from './pages/UnifiedCalendar';
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -20,7 +23,7 @@ function Protected({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
-  return <GroupsProvider>{children}</GroupsProvider>;
+  return <GroupsProvider><KidLooksProvider><BirthdaysProvider>{children}</BirthdaysProvider></KidLooksProvider></GroupsProvider>;
 }
 
 export function App() {
@@ -43,6 +46,7 @@ export function App() {
               <Route path="hijos/:cid" element={<ChildPage />} />
               <Route path="mascotas" element={<Pets />} />
               <Route path="mascotas/:pid" element={<PetPage />} />
+              <Route path="planes" element={<Plans />} />
               <Route path="ajustes" element={<GroupSettings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
