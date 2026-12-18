@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!snap.exists() && !snap.metadata.fromCache && user.providerData.some((p) => p.providerId === 'google.com')) {
           void setDoc(doc(db, 'users', user.uid), { name: user.displayName ?? '', color: '#D95A3C', createdAt: serverTimestamp() });
         }
-        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {} });
+        setProfile({ name: data?.name ?? user.displayName ?? '', color: data?.color ?? '#E2674A', navPins: data?.navPins ?? {}, birthday: data?.birthday ?? null });
         setLoading(false);
       },
       () => setLoading(false),
