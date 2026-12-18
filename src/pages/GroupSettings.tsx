@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth, useGroups, useLive } from '../lib/hooks';
 import { approve, inviteLink, leave, regenerateInvite, reject } from '../lib/groups';
@@ -45,6 +45,23 @@ export function GroupSettings() {
     const modules = on ? [...group.modules, m] : group.modules.filter((x) => x !== m);
     if (!modules.length) return;
     await updateDoc(doc(db, 'groups', group.id), { modules });
+  }
+
+  async function setAdmin(m: string, makeAdmin: boolean) {
+    const who = group.memberNames?.[m] ?? 'Este miembro';
+    if (makeAdmin) {
+      await updateDoc(doc(db, 'groups', group.id), { adminIds: arrayUnion(m) });
+      toast({ text: `${who} ya es admin` });
+      return;
+    }
+    // Never strip the creator, and never leave the group without admins.
+    if (m === group.createdBy || group.adminIds.length <= 1) return;
+    const msg = m === uid
+      ? '¿Dejar de ser admin? Ya no podrás gestionar este CrewDesk.'
+      : `¿Quitar admin a ${who}?`;
+    if (!confirm(msg)) return;
+    await updateDoc(doc(db, 'groups', group.id), { adminIds: arrayRemove(m) });
+    toast({ text: `${who} ya no es admin` });
   }
 
   async function doLeave() {
@@ -123,6 +140,12 @@ export function GroupSettings() {
             <div key={m} className="item">
               <span className="grow">{group.memberNames?.[m] ?? 'Miembro'}{m === uid ? ' (tú)' : ''}</span>
               {group.adminIds.includes(m) && <span className="tag" style={{ background: 'var(--surface-2)' }}>Admin</span>}
+              {isAdmin && !group.adminIds.includes(m) && (
+                <button type="button" className="btn small secondary" onClick={() => setAdmin(m, true)}>Hacer admin</button>
+              )}
+              {isAdmin && group.adminIds.includes(m) && m !== group.createdBy && group.adminIds.length > 1 && (
+                <button type="button" className="btn small secondary" onClick={() => setAdmin(m, false)}>Quitar admin</button>
+              )}
             </div>
           ))}
         </div>
