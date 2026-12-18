@@ -8,6 +8,7 @@ import { HOME_NAV } from './Home';
 import { enablePush, pushState, type PushState } from '../lib/push';
 import { syncBirthday } from '../lib/birthdayEvents';
 import { today } from '../lib/time';
+import { COMING_SOON } from '../lib/comingSoon';
 
 export function Profile() {
   const { user, profile } = useAuth();
@@ -72,6 +73,21 @@ export function Profile() {
             {push === 'default' && <button type="button" className="btn small" onClick={async () => setPush(await enablePush(user!.uid))}>Activar</button>}
           </div>
         </div>
+
+        {COMING_SOON.length > 0 && (
+          <div className="stack">
+            <h2>Próximamente</h2>
+            {COMING_SOON.map((f) => (
+              <div key={f.title} className="tile" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontSize: 26 }} aria-hidden>{f.emoji}</span>
+                <div className="grow">
+                  <b>{f.title}</b>
+                  <p className="small muted">{f.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="stack">
           <h2>Cuenta</h2>
