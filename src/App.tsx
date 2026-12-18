@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, GroupsProvider, useAuth } from './lib/hooks';
+import { KidLooksProvider } from './lib/kidLooks';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login } from './pages/Login';
 import { Home } from './pages/Home';
@@ -21,7 +22,7 @@ function Protected({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
-  return <GroupsProvider>{children}</GroupsProvider>;
+  return <GroupsProvider><KidLooksProvider>{children}</KidLooksProvider></GroupsProvider>;
 }
 
 export function App() {

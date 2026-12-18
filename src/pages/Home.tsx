@@ -15,6 +15,8 @@ import { CareAttention } from '../components/Cares';
 import { RemindersSection, useReminders } from '../components/Reminders';
 import { careStatus } from '../lib/cares';
 import type { Proposal } from '../lib/plans';
+import { KidTag, useKidLook } from '../lib/kidLooks';
+import { soft } from '../lib/kidLook';
 import { TYPE_LABEL, type Child, type Group, type InGroup, type Pet } from '../lib/types';
 
 export const HOME_NAV = [
@@ -267,15 +269,16 @@ function PregnancyProbe({ group, onFound }: { group: Group; onFound: (w: { week:
 function TodayRow({ occ, groups, now }: { occ: Occurrence; groups: Group[]; now: string }) {
   const e = occ.event;
   const past = !e.allDay && occ.start < now;
+  const kid = useKidLook(e.childId);
   return (
     <Link to={`/g/${e.groupId}/calendario?dia=${occ.day}`} className="event-row" style={{ opacity: past ? 0.55 : 1 }}>
-      <span className="em">
+      <span className={`em ${kid ? 'kid' : ''}`} style={kid ? ({ '--kid': kid.color, background: soft(kid.color) } as React.CSSProperties) : undefined}>
         {e.emoji || '📌'}
         {groups.length > 1 && <span className="gdot" style={{ background: groupColor(groups, e.groupId) }} />}
       </span>
       <span className="grow" style={{ minWidth: 0 }}>
         <span className="item-title ellipsis">{e.title}</span>
-        <span className="faint ellipsis" style={{ display: 'block' }}>{e.location || groups.find((g) => g.id === e.groupId)?.name}</span>
+        <span className="faint ellipsis" style={{ display: 'block' }}>{kid && <KidTag look={kid} />}{e.location || groups.find((g) => g.id === e.groupId)?.name}</span>
       </span>
       <span className="right">
         <span className="time">{e.allDay ? 'Todo el día' : timeOf(occ.start)}</span>
