@@ -227,6 +227,10 @@ export interface Reminder {
   done: boolean;
   doneBy?: string | null;
   doneAt?: Timestamp | null;
+  /** 'high' = Importante; missing = normal. */
+  priority?: 'high' | null;
+  /** Manual position within its priority level (lower first); missing = by date. */
+  order?: number | null;
   createdBy: string;
   createdAt?: Timestamp;
 }
